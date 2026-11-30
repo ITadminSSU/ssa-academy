@@ -2,6 +2,16 @@
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="ltr">
 
 <head>
+   {{-- Google tag (GTM-NQ5QSV57). Off on local machines so developer visits stay out of the live project. --}}
+   @unless (app()->environment('local'))
+      <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-NQ5QSV57"></script>
+      <script>
+         window.dataLayer = window.dataLayer || [];
+         function gtag(){dataLayer.push(arguments);}
+         gtag('js', new Date());
+      </script>
+   @endunless
+
    <meta charset="utf-8">
    <meta
       name="viewport"
