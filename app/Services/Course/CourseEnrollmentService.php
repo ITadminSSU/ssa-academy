@@ -335,6 +335,7 @@ class CourseEnrollmentService extends MediaService
          fputcsv($handle, [
             'Student name',
             'Email',
+            'Referred by',
             'Course',
             'Coupon',
             'Payment type',
@@ -346,9 +347,12 @@ class CourseEnrollmentService extends MediaService
          ]);
 
          foreach ($enrollments as $enrollment) {
+            $referrer = trim((string) ($enrollment->user?->referred_by ?? ''));
+
             fputcsv($handle, [
                $enrollment->user?->name ?? '',
                $enrollment->user?->email ?? '',
+               $referrer !== '' ? $referrer : '—',
                $enrollment->course?->title ?? '',
                $enrollment->coupon_code ?: '',
                $enrollment->payment_type !== '' ? $enrollment->payment_type : '—',

@@ -317,3 +317,44 @@ test('the enrollment download shows installment and one-time from the creating c
 
     Schema::dropIfExists('users');
 });
+
+test('the enrollment download lists the saved referrer after the email', function () {
+    Schema::create('users', function (Blueprint $table) {
+        $table->id();
+        $table->string('name');
+        $table->string('email');
+        $table->string('referred_by')->nullable();
+    });
+
+    $now = now();
+
+    DB::table('users')->insert([
+        ['id' => 1, 'name' => 'Alexis', 'email' => 'alexis@example.com', 'referred_by' => '  Maria Cruz  '],
+        ['id' => 2, 'name' => 'Open', 'email' => 'open@example.com', 'referred_by' => '   '],
+    ]);
+    DB::table('courses')->insert([
+        ['id' => 1, 'title' => 'Alpha', 'created_at' => $now, 'updated_at' => $now],
+    ]);
+    DB::table('course_enrollments')->insert([
+        ['id' => 1, 'user_id' => 1, 'course_id' => 1, 'entry_date' => $now, 'created_at' => $now, 'updated_at' => $now],
+        ['id' => 2, 'user_id' => 2, 'course_id' => 1, 'entry_date' => $now, 'created_at' => $now, 'updated_at' => $now],
+    ]);
+
+    $response = (new CourseEnrollmentService)->exportEnrollmentsCsv([]);
+    ob_start();
+    $response->sendContent();
+    $csv = ob_get_clean();
+    $rows = array_map('str_getcsv', preg_split("/\r\n|\n|\r/", trim($csv)));
+    $header = array_shift($rows);
+    $emailIndex = array_search('Email', $header, true);
+    $referrerIndex = array_search('Referred by', $header, true);
+
+    $byName = [];
+    foreach ($rows as $row) {
+        $byName[$row[0]] = $row;
+    }
+
+    expect($header[$emailIndex + 1])->toBe('Referred by')
+        ->and($byName['Alexis'][$referrerIndex])->toBe('Maria Cruz')
+        ->and($byName['Open'][$referrerIndex])->toBe('—');
+});
