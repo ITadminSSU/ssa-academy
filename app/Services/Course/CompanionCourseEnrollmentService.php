@@ -85,6 +85,43 @@ class CompanionCourseEnrollmentService
     }
 
     /**
+     * Take back a free companion course when the learner no longer has another active course.
+     */
+    public function revokeIfNoActiveSource(int $userId): void
+    {
+        $companionCourseId = $this->companionCourseId();
+
+        if (! $companionCourseId) {
+            return;
+        }
+
+        $hasActiveSource = CourseEnrollment::query()
+            ->where('user_id', $userId)
+            ->where('course_id', '!=', $companionCourseId)
+            ->where('access_status', EnrollmentAccessStatus::ACTIVE->value)
+            ->exists();
+
+        if ($hasActiveSource) {
+            return;
+        }
+
+        $companion = CourseEnrollment::query()
+            ->where('user_id', $userId)
+            ->where('course_id', $companionCourseId)
+            ->where('enrollment_type', 'free')
+            ->first();
+
+        if (! $companion || $companion->access_status !== EnrollmentAccessStatus::ACTIVE) {
+            return;
+        }
+
+        $companion->update([
+            'access_status' => EnrollmentAccessStatus::SUSPENDED,
+            'suspended_at' => now(),
+        ]);
+    }
+
+    /**
      * Enroll every learner who already has ACTIVE access to another course.
      *
      * @return array{granted: int, skipped: int, dry_run: bool}

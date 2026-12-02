@@ -858,6 +858,12 @@ class StripeController extends Controller
             $course = $item_type === 'course' ? Course::find($item_id) : null;
             $transactionId = StripeCheckoutIds::transactionId($order);
 
+            if ($order->mode === 'subscription' && ($order->payment_status ?? null) === 'unpaid') {
+                return redirect()
+                    ->route('payments.index', ['from' => $from, 'item' => $item_type, 'id' => $item_id])
+                    ->with('error', 'Payment was not completed. Please try again.');
+            }
+
             if ($offerMode === 'deposit' && $course) {
                 if ($order->payment_status !== 'paid') {
                     return redirect()

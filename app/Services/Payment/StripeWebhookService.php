@@ -79,6 +79,14 @@ class StripeWebhookService
 
         $this->stripeCustomer->configureStripe();
 
+        // A declined first charge still completes checkout with payment_status unpaid.
+        // Record the plan, but do not store a payment or open the course.
+        if (($session->payment_status ?? null) === 'unpaid') {
+            $this->subscriptions->activateFromCheckoutSession($session);
+
+            return;
+        }
+
         $this->recordLaunchBalanceFromSession($session);
 
         $subscription = $this->subscriptions->activateFromCheckoutSession($session);
@@ -229,6 +237,10 @@ class StripeWebhookService
 
     protected function recordInitialSubscriptionPayment(object $session, Subscription $subscription): void
     {
+        if (($session->payment_status ?? null) === 'unpaid') {
+            return;
+        }
+
         if ((string) data_get($session, 'metadata.launch_offer_mode') === 'balance') {
             return;
         }

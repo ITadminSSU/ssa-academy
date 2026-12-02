@@ -2,6 +2,7 @@
 
 namespace App\Observers;
 
+use App\Enums\EnrollmentAccessStatus;
 use App\Models\Course\CourseEnrollment;
 use App\Services\Chat\ChatService;
 use App\Services\Course\CompanionCourseEnrollmentService;
@@ -35,6 +36,10 @@ class CourseEnrollmentObserver
 
         if ($enrollment->wasChanged('access_status')) {
             $this->grantCompanionCourse($enrollment);
+
+            if ($enrollment->access_status !== EnrollmentAccessStatus::ACTIVE) {
+                $this->companionCourse->revokeIfNoActiveSource((int) $enrollment->user_id);
+            }
         }
     }
 

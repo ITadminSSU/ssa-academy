@@ -29,7 +29,7 @@ const subscriptionBadgeClass = (status?: string | null) => {
       return 'bg-amber-100 text-amber-800 hover:bg-amber-100';
    }
 
-   if (status === 'canceled' || status === 'unpaid' || status === 'paused') {
+   if (status === 'canceled' || status === 'unpaid' || status === 'paused' || status === 'incomplete' || status === 'incomplete_expired') {
       return 'bg-red-50 text-red-700 hover:bg-red-50';
    }
 

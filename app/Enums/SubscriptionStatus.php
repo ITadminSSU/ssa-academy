@@ -10,6 +10,8 @@ enum SubscriptionStatus: string
     case CANCELED = 'canceled';
     case UNPAID = 'unpaid';
     case PAUSED = 'paused';
+    case INCOMPLETE = 'incomplete';
+    case INCOMPLETE_EXPIRED = 'incomplete_expired';
 
     public function grantsFullAccess(): bool
     {
@@ -27,8 +29,9 @@ enum SubscriptionStatus: string
             self::TRIALING, self::ACTIVE => 'Active',
             self::PAST_DUE => 'Past due',
             self::CANCELED => 'Canceled',
-            self::UNPAID => 'Unpaid',
+            self::UNPAID, self::INCOMPLETE => 'Unpaid',
             self::PAUSED => 'Paused',
+            self::INCOMPLETE_EXPIRED => 'Expired',
         };
     }
 }

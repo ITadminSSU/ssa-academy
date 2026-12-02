@@ -14,6 +14,8 @@ const statusLabel: Record<SubscriptionStatus, string> = {
    canceled: 'Canceled',
    unpaid: 'Unpaid',
    paused: 'Paused',
+   incomplete: 'Unpaid',
+   incomplete_expired: 'Expired',
 };
 
 const statusVariant = (status: SubscriptionStatus, grantsFullAccess: boolean): 'default' | 'secondary' | 'destructive' | 'outline' => {
