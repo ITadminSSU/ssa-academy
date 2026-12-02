@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\Payment\InstallmentBillingService;
 use App\Services\Payment\LaunchOfferEnrollmentService;
 use App\Services\Payment\StripeCustomerService;
 use App\Services\Payment\StripeWebhookService;
@@ -39,6 +40,7 @@ function makeWebhookService(?PaymentService $payment = null): StripeWebhookServi
         Mockery::mock(SubscriptionService::class),
         Mockery::mock(LaunchOfferEnrollmentService::class),
         $payment ?? Mockery::mock(PaymentService::class),
+        Mockery::mock(InstallmentBillingService::class),
     );
 }
 

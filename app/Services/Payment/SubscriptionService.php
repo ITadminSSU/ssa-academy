@@ -157,6 +157,19 @@ class SubscriptionService
             return;
         }
 
+        $stripeStatus = strtolower((string) ($stripeSubscription->status ?? ''));
+
+        // The first charge never cleared. Grace is only for a renewal of a plan that was already paid.
+        if (in_array($stripeStatus, ['incomplete', 'incomplete_expired'], true)) {
+            $subscription->update([
+                'status' => $this->mapStripeStatus($stripeStatus),
+                'grace_ends_at' => null,
+            ]);
+            $this->syncEnrollment($subscription->fresh());
+
+            return;
+        }
+
         $graceDays = (int) config('payment.subscription.grace_days', 3);
 
         $subscription->update([
@@ -222,7 +235,7 @@ class SubscriptionService
         }
     }
 
-    protected function syncEnrollment(Subscription $subscription): CourseEnrollment
+    protected function syncEnrollment(Subscription $subscription): ?CourseEnrollment
     {
         $this->lockEnrollmentsMovedOff($subscription);
 
@@ -276,6 +289,10 @@ class SubscriptionService
             }
 
             return $enrollment;
+        }
+
+        if ($accessStatus !== EnrollmentAccessStatus::ACTIVE) {
+            return null;
         }
 
         return $this->courseEnrollment->createCourseEnroll([
@@ -397,7 +414,10 @@ class SubscriptionService
             'canceled' => SubscriptionStatus::CANCELED,
             'unpaid' => SubscriptionStatus::UNPAID,
             'paused' => SubscriptionStatus::PAUSED,
-            default => SubscriptionStatus::ACTIVE,
+            'incomplete' => SubscriptionStatus::INCOMPLETE,
+            'incomplete_expired' => SubscriptionStatus::INCOMPLETE_EXPIRED,
+            // A status we do not recognize must not open the course.
+            default => SubscriptionStatus::UNPAID,
         };
     }
 

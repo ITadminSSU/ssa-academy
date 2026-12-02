@@ -1,4 +1,4 @@
-type SubscriptionStatus = 'trialing' | 'active' | 'past_due' | 'canceled' | 'unpaid' | 'paused';
+type SubscriptionStatus = 'trialing' | 'active' | 'past_due' | 'canceled' | 'unpaid' | 'paused' | 'incomplete' | 'incomplete_expired';
 
 type EnrollmentAccessStatus = 'active' | 'reserved' | 'canceled' | 'suspended' | 'expired' | 'transferred';
 

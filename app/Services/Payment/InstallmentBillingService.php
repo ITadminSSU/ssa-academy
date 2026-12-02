@@ -193,10 +193,13 @@ class InstallmentBillingService
     {
         CourseEnrollment::query()
             ->where('subscription_id', $subscription->id)
-            ->update([
-                'access_status' => EnrollmentAccessStatus::SUSPENDED,
-                'suspended_at' => now(),
-            ]);
+            ->get()
+            ->each(function (CourseEnrollment $enrollment) {
+                $enrollment->update([
+                    'access_status' => EnrollmentAccessStatus::SUSPENDED,
+                    'suspended_at' => now(),
+                ]);
+            });
     }
 
     private function switchToOngoingPrice(Subscription $subscription, string $ongoingPriceId): void
