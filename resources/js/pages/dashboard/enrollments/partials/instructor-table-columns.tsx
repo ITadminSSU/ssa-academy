@@ -1,6 +1,7 @@
 import StudentTagPills from '@/components/student-tag-pills';
 import { ColumnDef } from '@tanstack/react-table';
 import { enrollmentBillingColumns } from './enrollment-billing-columns';
+import { referredByColumn } from './referred-by-column';
 import { EnrollmentListControls, EnrollmentSelectCell, EnrollmentSelectHeader, EnrollmentSortHeader } from './enrollment-list-controls';
 
 const InstructorTableColumn = (
@@ -49,6 +50,7 @@ const InstructorTableColumn = (
             );
          },
       },
+      ...(enrollmentType === 'course' ? [referredByColumn()] : []),
       {
          id: 'enrolled_course',
          header: () =>

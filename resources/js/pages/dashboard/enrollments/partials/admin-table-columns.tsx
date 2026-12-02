@@ -5,6 +5,7 @@ import EnrollmentStudentTagEditor from './enrollment-student-tag-editor';
 import { ColumnDef } from '@tanstack/react-table';
 import { Trash2 } from 'lucide-react';
 import { enrollmentBillingColumns } from './enrollment-billing-columns';
+import { referredByColumn } from './referred-by-column';
 import MoveCourseButton from './move-course-button';
 import { EnrollmentListControls, EnrollmentSelectCell, EnrollmentSelectHeader, EnrollmentSortHeader } from './enrollment-list-controls';
 
@@ -55,6 +56,7 @@ const AdminTableColumn = (
             );
          },
       },
+      ...(enrollmentType === 'course' ? [referredByColumn()] : []),
       {
          id: 'enrolled_course',
          header: () =>
