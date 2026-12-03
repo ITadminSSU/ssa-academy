@@ -55,6 +55,12 @@ class CompanionCourseEnrollmentService
             return null;
         }
 
+        $sourceCourseId = $sourceCourse ? (int) $sourceCourse->getKey() : null;
+
+        if (! $this->sourceCourseIsAllowed($sourceCourseId)) {
+            return null;
+        }
+
         return Course::query()->find($companionCourseId);
     }
 
@@ -136,9 +142,19 @@ class CompanionCourseEnrollmentService
             return ['granted' => 0, 'skipped' => 0, 'dry_run' => $dryRun];
         }
 
+        $allowedSourceCourseIds = $this->allowedSourceCourseIds();
+
+        if ($allowedSourceCourseIds === []) {
+            return ['granted' => 0, 'skipped' => 0, 'dry_run' => $dryRun];
+        }
+
         $userIds = CourseEnrollment::query()
             ->where('access_status', EnrollmentAccessStatus::ACTIVE->value)
             ->where('course_id', '!=', $companionCourseId)
+            ->when(
+                $allowedSourceCourseIds !== null,
+                fn ($query) => $query->whereIn('course_id', $allowedSourceCourseIds)
+            )
             ->distinct()
             ->pluck('user_id');
 
@@ -151,11 +167,13 @@ class CompanionCourseEnrollmentService
 
             if ($alreadyActive) {
                 $skipped++;
+
                 continue;
             }
 
             if ($dryRun) {
                 $granted++;
+
                 continue;
             }
 
@@ -241,7 +259,66 @@ class CompanionCourseEnrollmentService
             ? $enrollment->access_status
             : EnrollmentAccessStatus::tryFrom((string) $enrollment->access_status);
 
-        return $status === EnrollmentAccessStatus::ACTIVE;
+        if ($status !== EnrollmentAccessStatus::ACTIVE) {
+            return false;
+        }
+
+        return $this->sourceCourseIsAllowed((int) $enrollment->course_id);
+    }
+
+    private function sourceCourseIsAllowed(?int $courseId): bool
+    {
+        $allowed = $this->allowedSourceCourseIds();
+
+        if ($allowed === null) {
+            return true;
+        }
+
+        if ($courseId === null || $courseId <= 0) {
+            return false;
+        }
+
+        return in_array($courseId, $allowed, true);
+    }
+
+    /**
+     * Courses an admin has saved as sources for the companion course.
+     * Null means the list has not been saved, so any other active course still qualifies.
+     *
+     * @return list<int>|null
+     */
+    private function allowedSourceCourseIds(): ?array
+    {
+        $fields = $this->systemFields();
+
+        if (! array_key_exists('companion_source_course_ids', $fields) || $fields['companion_source_course_ids'] === null) {
+            return null;
+        }
+
+        $ids = $fields['companion_source_course_ids'];
+
+        if (! is_array($ids)) {
+            return null;
+        }
+
+        $companionCourseId = $this->companionCourseId();
+        $allowed = [];
+
+        foreach ($ids as $id) {
+            $courseId = (int) $id;
+
+            if ($courseId <= 0) {
+                continue;
+            }
+
+            if ($companionCourseId !== null && $courseId === $companionCourseId) {
+                continue;
+            }
+
+            $allowed[$courseId] = $courseId;
+        }
+
+        return array_values($allowed);
     }
 
     /**

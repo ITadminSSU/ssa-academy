@@ -32,6 +32,7 @@ const Website = () => {
    const editableFields = { ...systemFields };
    delete editableFields.companion_auto_enroll_enabled;
    delete editableFields.companion_course_id;
+   delete editableFields.companion_source_course_ids;
    delete editableFields.pef_enabled;
    delete editableFields.pef_course_ids;
    delete editableFields.pef_access_duration;
