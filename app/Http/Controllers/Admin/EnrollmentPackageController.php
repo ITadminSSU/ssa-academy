@@ -51,13 +51,28 @@ class EnrollmentPackageController extends Controller
         $system = $this->system();
         $fields = is_array($system->fields) ? $system->fields : [];
         $courseId = $fields['companion_course_id'] ?? null;
+        $sourceCourseIds = $this->savedCompanionSourceCourseIds($fields);
+        $selectedIds = $sourceCourseIds ?? [];
+
+        if ($courseId) {
+            $selectedIds[] = $courseId;
+        }
 
         return Inertia::render('dashboard/enrollments/companion-course', [
             'companion' => [
                 'enabled' => filter_var($fields['companion_auto_enroll_enabled'] ?? false, FILTER_VALIDATE_BOOLEAN),
                 'course_id' => $courseId ? (string) $courseId : '',
+                'source_course_ids' => $sourceCourseIds === null
+                    ? null
+                    : array_values(array_map(
+                        'strval',
+                        array_filter(
+                            $sourceCourseIds,
+                            fn (int $id) => (string) $id !== (string) $courseId
+                        )
+                    )),
             ],
-            'courses' => $this->courseOptions($courseId ? [$courseId] : []),
+            'courses' => $this->courseOptions($selectedIds),
         ]);
     }
 
@@ -66,11 +81,42 @@ class EnrollmentPackageController extends Controller
         $validated = $request->validate([
             'companion_auto_enroll_enabled' => ['required', 'boolean'],
             'companion_course_id' => ['nullable', 'integer'],
+            'companion_source_course_ids' => ['present', 'array'],
+            'companion_source_course_ids.*' => ['integer'],
         ]);
 
         $this->settings->updateEnrollmentSettings($validated);
 
         return back()->with('success', 'Companion course updated.');
+    }
+
+    /**
+     * Null means an admin has not saved a source list yet.
+     *
+     * @param  array<string, mixed>  $fields
+     * @return list<int>|null
+     */
+    private function savedCompanionSourceCourseIds(array $fields): ?array
+    {
+        if (! array_key_exists('companion_source_course_ids', $fields) || $fields['companion_source_course_ids'] === null) {
+            return null;
+        }
+
+        if (! is_array($fields['companion_source_course_ids'])) {
+            return null;
+        }
+
+        $ids = [];
+
+        foreach ($fields['companion_source_course_ids'] as $id) {
+            $courseId = (int) $id;
+
+            if ($courseId > 0) {
+                $ids[$courseId] = $courseId;
+            }
+        }
+
+        return array_values($ids);
     }
 
     private function system(): Setting
@@ -83,7 +129,6 @@ class EnrollmentPackageController extends Controller
     }
 
     /**
-     * @param  mixed  $selectedIds
      * @return list<array{id: int, title: string}>
      */
     private function courseOptions(mixed $selectedIds): array

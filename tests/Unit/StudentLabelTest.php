@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\SettingsService;
 use App\Services\StudentLabelService;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 beforeEach(function () {
@@ -125,6 +126,7 @@ test('a system settings save does not overwrite pef or companion settings', func
             'pef_access_duration' => '2 years',
             'companion_auto_enroll_enabled' => true,
             'companion_course_id' => 9,
+            'companion_source_course_ids' => [7, 8],
         ],
     ]);
 
@@ -134,6 +136,7 @@ test('a system settings save does not overwrite pef or companion settings', func
         'pef_enabled' => false,
         'companion_auto_enroll_enabled' => false,
         'companion_course_id' => null,
+        'companion_source_course_ids' => [],
     ], (string) $setting->id);
 
     $fields = $setting->fresh()->fields;
@@ -142,5 +145,46 @@ test('a system settings save does not overwrite pef or companion settings', func
         ->and($fields['pef_enabled'])->toBeTrue()
         ->and($fields['pef_course_ids'])->toBe([4])
         ->and($fields['companion_auto_enroll_enabled'])->toBeTrue()
-        ->and($fields['companion_course_id'])->toBe(9);
+        ->and($fields['companion_course_id'])->toBe(9)
+        ->and($fields['companion_source_course_ids'])->toBe([7, 8]);
+});
+
+test('saving companion source courses keeps only real courses other than the companion course', function () {
+    Schema::dropIfExists('courses');
+    Schema::create('courses', function (Blueprint $table) {
+        $table->id();
+    });
+    DB::table('courses')->insert([
+        ['id' => 7],
+        ['id' => 9],
+    ]);
+
+    Setting::query()->create([
+        'type' => 'system',
+        'fields' => [
+            'name' => 'Academy',
+        ],
+    ]);
+
+    app(SettingsService::class)->updateEnrollmentSettings([
+        'companion_auto_enroll_enabled' => true,
+        'companion_course_id' => 9,
+        'companion_source_course_ids' => [9, 7, 7, 0, -3, 99999],
+    ]);
+
+    $fields = Setting::query()->where('type', 'system')->first()->fields;
+
+    expect($fields['name'])->toBe('Academy')
+        ->and($fields['companion_course_id'])->toBe(9)
+        ->and($fields['companion_source_course_ids'])->toBe([7]);
+
+    app(SettingsService::class)->updateEnrollmentSettings([
+        'companion_auto_enroll_enabled' => true,
+        'companion_course_id' => 9,
+        'companion_source_course_ids' => [],
+    ]);
+
+    expect(Setting::query()->where('type', 'system')->first()->fields['companion_source_course_ids'])->toBe([]);
+
+    Schema::dropIfExists('courses');
 });

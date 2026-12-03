@@ -156,6 +156,7 @@ class SettingsService extends MediaService
         return [
             'companion_auto_enroll_enabled',
             'companion_course_id',
+            'companion_source_course_ids',
             'pef_enabled',
             'pef_course_ids',
             'pef_access_duration',
@@ -199,6 +200,20 @@ class SettingsService extends MediaService
             $normalized['companion_course_id'] = ($companionCourseId === '' || $companionCourseId === null || (int) $companionCourseId <= 0)
                 ? null
                 : (int) $companionCourseId;
+        }
+
+        if (array_key_exists('companion_source_course_ids', $data)) {
+            $companionCourseId = $normalized['companion_course_id'] ?? null;
+            $sourceCourseIds = $this->normalizePefCourseIds($data['companion_source_course_ids']);
+
+            if ($companionCourseId !== null) {
+                $sourceCourseIds = array_values(array_filter(
+                    $sourceCourseIds,
+                    fn (int $id) => $id !== $companionCourseId
+                ));
+            }
+
+            $normalized['companion_source_course_ids'] = $sourceCourseIds;
         }
 
         if (array_key_exists('pef_enabled', $data)) {
