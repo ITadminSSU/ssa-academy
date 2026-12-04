@@ -454,6 +454,7 @@ test('a roofing account created from the roofing page includes that course', fun
                 'registered_at' => $user->fresh()->created_at->toIso8601String(),
                 'source_course' => 'Roofing Estimating',
                 'source_course_id' => (string) $course->id,
+                'payment_status' => 'waiting',
             ]);
 
         return true;
@@ -474,7 +475,8 @@ test('a homepage signup leaves the course fields empty', function () {
     Http::assertSent(function ($request) {
         expect($request->url())->toBe('https://services.leadconnectorhq.com/hooks/register-token-cd34')
             ->and($request->data()['source_course'])->toBe('')
-            ->and($request->data()['source_course_id'])->toBe('');
+            ->and($request->data()['source_course_id'])->toBe('')
+            ->and($request->data()['payment_status'])->toBe('waiting');
 
         return true;
     });
@@ -504,7 +506,8 @@ test('a signup link keeps the course when the form source is empty', function ()
     Http::assertSent(function ($sent) use ($course) {
         expect($sent->url())->toBe('https://services.leadconnectorhq.com/hooks/register-token-cd34')
             ->and($sent->data()['source_course'])->toBe('Siding Estimating')
-            ->and($sent->data()['source_course_id'])->toBe((string) $course->id);
+            ->and($sent->data()['source_course_id'])->toBe((string) $course->id)
+            ->and($sent->data()['payment_status'])->toBe('waiting');
 
         return true;
     });
@@ -532,7 +535,8 @@ test('a signup link keeps evt when the form source is empty', function () {
 
     Http::assertSent(function ($sent) {
         expect($sent->data()['source_course'])->toBe('EVT')
-            ->and($sent->data()['source_course_id'])->toBe('evt');
+            ->and($sent->data()['source_course_id'])->toBe('evt')
+            ->and($sent->data()['payment_status'])->toBe('waiting');
 
         return true;
     });
@@ -562,6 +566,7 @@ test('an evt registration posts evt as the source', function () {
                 'registered_at' => $user->fresh()->created_at->toIso8601String(),
                 'source_course' => 'EVT',
                 'source_course_id' => 'evt',
+                'payment_status' => 'waiting',
             ]);
 
         return true;
@@ -583,7 +588,8 @@ test('a course registration ignores an evt source', function () {
 
     Http::assertSent(function ($request) use ($course) {
         expect($request->data()['source_course'])->toBe('Roofing Estimating')
-            ->and($request->data()['source_course_id'])->toBe((string) $course->id);
+            ->and($request->data()['source_course_id'])->toBe((string) $course->id)
+            ->and($request->data()['payment_status'])->toBe('waiting');
 
         return true;
     });

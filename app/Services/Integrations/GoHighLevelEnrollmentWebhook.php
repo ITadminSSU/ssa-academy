@@ -377,6 +377,7 @@ class GoHighLevelEnrollmentWebhook
             'registered_at' => $user->created_at?->toIso8601String() ?? '',
             'source_course' => $course ? trim((string) $course->title) : ($evt ? 'EVT' : ''),
             'source_course_id' => $course ? (string) $course->id : ($evt ? 'evt' : ''),
+            'payment_status' => 'waiting',
         ];
 
         $response = Http::timeout(5)
