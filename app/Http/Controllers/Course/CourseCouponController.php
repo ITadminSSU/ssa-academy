@@ -254,6 +254,16 @@ class CourseCouponController extends Controller
             }
          }
 
+         $hasCategoryColumn = in_array('category', $header, true);
+         $labelsByName = [];
+
+         if ($hasCategoryColumn) {
+            $labelsByName = CourseCouponLabel::query()
+               ->get(['id', 'name'])
+               ->mapWithKeys(fn (CourseCouponLabel $label) => [mb_strtolower(trim($label->name)) => $label->id])
+               ->all();
+         }
+
          $validCourseIds = \App\Models\Course\Course::pluck('id')->toArray();
 
          foreach ($lines as $i => $line) {
@@ -310,6 +320,20 @@ class CourseCouponController extends Controller
                }
 
                $record = $withEmails['record'];
+            }
+
+            if ($hasCategoryColumn) {
+               $categoryName = trim((string) ($data['category'] ?? ''));
+               $categoryKey = mb_strtolower($categoryName);
+
+               if ($categoryName === '') {
+                  $record['course_coupon_label_id'] = null;
+               } elseif (! array_key_exists($categoryKey, $labelsByName)) {
+                  $errors[] = 'Row '.($i + 2).': unknown category ('.$categoryName.').';
+                  continue;
+               } else {
+                  $record['course_coupon_label_id'] = $labelsByName[$categoryKey];
+               }
             }
 
             $allCodes[] = $code;
@@ -387,6 +411,10 @@ class CourseCouponController extends Controller
                   'valid_to' => $record['valid_to'],
                   'is_active' => $record['is_active'],
                ];
+
+               if (array_key_exists('course_coupon_label_id', $record)) {
+                  $changes['course_coupon_label_id'] = $record['course_coupon_label_id'];
+               }
 
                if (array_key_exists('assigned_email_list', $record)) {
                   if (Schema::hasColumn('course_coupons', 'assigned_email')) {
