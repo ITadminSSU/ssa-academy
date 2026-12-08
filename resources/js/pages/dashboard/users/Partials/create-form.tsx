@@ -137,7 +137,6 @@ const CreateForm = () => {
                      autoComplete="given-name"
                      value={data.given_name}
                      onChange={(e) => setData('given_name', e.target.value)}
-                     placeholder="Alexis"
                   />
                   <InputError message={errors.given_name} />
                </div>
@@ -149,7 +148,6 @@ const CreateForm = () => {
                      autoComplete="family-name"
                      value={data.last_name}
                      onChange={(e) => setData('last_name', e.target.value)}
-                     placeholder="Pacapac"
                   />
                   <InputError message={errors.last_name} />
                </div>
