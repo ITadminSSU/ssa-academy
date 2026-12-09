@@ -163,3 +163,46 @@ it('leaves the category unchanged when the column is absent and updates it when 
         ->and((float) $clear->fresh()->discount)->toBe(12.0)
         ->and(CourseCoupon::query()->where('code', 'ONLYBAD')->exists())->toBeFalse();
 });
+
+it('saves one coupon when a csv repeats a code or matches an existing code in different case', function () {
+    $admin = categoryImportAdmin();
+    CourseCoupon::query()->create([
+        'code' => 'maria20',
+        'discount_type' => 'percentage',
+        'discount' => 5,
+        'is_active' => true,
+    ]);
+
+    $this->actingAs($admin)->post(route('course-coupons.import'), [
+        'csv_content' => implode("\n", [
+            'code,discount_type,discount,valid_to',
+            'DUP10,Percentage,10,',
+            'dup10,fixed,15,',
+            'MARIA20,percentage,25,',
+            str_repeat('A', 300).',fixed,5,',
+            'FAROUT,percentage,10,2099-12-31',
+        ]),
+        'import_mode' => 'csv',
+        'on_duplicate' => 'update',
+    ])->assertRedirect(route('course-coupons.index'));
+
+    expect(CourseCoupon::query()->whereRaw('UPPER(code) = ?', ['DUP10'])->count())->toBe(1)
+        ->and(CourseCoupon::query()->whereRaw('UPPER(code) = ?', ['MARIA20'])->count())->toBe(1)
+        ->and((float) CourseCoupon::query()->whereRaw('UPPER(code) = ?', ['DUP10'])->first()->discount)->toBe(15.0)
+        ->and((float) CourseCoupon::query()->whereRaw('UPPER(code) = ?', ['MARIA20'])->first()->discount)->toBe(25.0)
+        ->and(CourseCoupon::query()->where('code', 'FAROUT')->exists())->toBeFalse()
+        ->and(CourseCoupon::query()->where('code', str_repeat('A', 300))->exists())->toBeFalse();
+});
+
+it('reads a csv saved with a byte order mark or old mac line breaks', function () {
+    $admin = categoryImportAdmin();
+
+    $this->actingAs($admin)->post(route('course-coupons.import'), [
+        'csv_content' => "\xEF\xBB\xBFcode,discount_type,discount\rBOM10,percentage,10\rCR10,fixed,12",
+        'import_mode' => 'csv',
+        'on_duplicate' => 'skip',
+    ])->assertRedirect(route('course-coupons.index'));
+
+    expect(CourseCoupon::query()->where('code', 'BOM10')->exists())->toBeTrue()
+        ->and((float) CourseCoupon::query()->where('code', 'CR10')->first()->discount)->toBe(12.0);
+});
