@@ -13,6 +13,7 @@ use App\Models\Course\CourseCouponLabel;
 use App\Support\CourseCouponStatus;
 use App\Services\Course\CourseCouponService;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -222,8 +223,12 @@ class CourseCouponController extends Controller
          'is_active' => 'nullable|boolean',
       ]);
 
-      $content = $request->csv_content;
-      $lines = array_filter(array_map('trim', preg_split('/\r?\n/', $content)), fn($l) => $l !== '');
+      $content = preg_replace('/^\xEF\xBB\xBF/', '', (string) $request->csv_content) ?? '';
+      $lines = preg_split('/\r\n|\n|\r/', $content);
+      if ($lines === false) {
+         return back()->withErrors(['csv_content' => 'Could not read this file. Save it as a CSV and try again.']);
+      }
+      $lines = array_values(array_filter(array_map('trim', $lines), fn ($line) => $line !== ''));
 
       if (empty($lines)) {
          return back()->withErrors(['csv_content' => 'No data provided.']);
@@ -232,12 +237,15 @@ class CourseCouponController extends Controller
       $now = now();
       $userId = $request->user()->id;
       $records = [];
-      $allCodes = [];
       $errors = [];
 
       if ($request->import_mode === 'csv') {
          $header = str_getcsv(array_shift($lines));
          $header = array_map(fn($h) => strtolower(trim($h)), $header);
+         $namedHeaders = array_values(array_filter($header, fn ($column) => $column !== ''));
+         if (count($namedHeaders) !== count(array_unique($namedHeaders))) {
+            return back()->withErrors(['csv_content' => 'The CSV header repeats a column name.']);
+         }
 
          $requiredColumns = ['code', 'discount_type', 'discount'];
          $missing = array_diff($requiredColumns, $header);
@@ -273,12 +281,21 @@ class CourseCouponController extends Controller
                continue;
             }
             $data = array_combine($header, $row);
-            $code = strtoupper(trim($data['code'] ?? ''));
+            if (! is_array($data)) {
+               $errors[] = "Row " . ($i + 2) . ": could not read this row.";
+               continue;
+            }
+            $code = strtoupper(trim((string) ($data['code'] ?? '')));
             if (!$code) {
                $errors[] = "Row " . ($i + 2) . ": empty code.";
                continue;
             }
-            if (!in_array($data['discount_type'] ?? '', ['percentage', 'fixed'])) {
+            if (strlen($code) > 255) {
+               $errors[] = "Row " . ($i + 2) . ": code is too long.";
+               continue;
+            }
+            $discountType = strtolower(trim((string) ($data['discount_type'] ?? '')));
+            if (!in_array($discountType, ['percentage', 'fixed'], true)) {
                $errors[] = "Row " . ($i + 2) . ": invalid discount_type (must be percentage or fixed).";
                continue;
             }
@@ -293,19 +310,23 @@ class CourseCouponController extends Controller
                continue;
             }
 
-            $validFrom = null;
-            $validTo = null;
-            try { $validFrom = !empty($data['valid_from']) ? Carbon::parse($data['valid_from'])->format('Y-m-d H:i:s') : null; } catch (\Exception $e) {}
-            try { $validTo = !empty($data['valid_to']) ? Carbon::parse($data['valid_to'])->format('Y-m-d H:i:s') : null; } catch (\Exception $e) {}
+            $validFrom = $this->importedTimestamp($data['valid_from'] ?? null);
+            $validTo = $this->importedTimestamp($data['valid_to'] ?? null);
+            if ($validFrom === false || $validTo === false) {
+               $errors[] = "Row " . ($i + 2) . ": date must be between 1970 and 2037.";
+               continue;
+            }
 
             $record = [
                'code' => $code,
                'course_id' => $courseId,
-               'discount_type' => $data['discount_type'],
+               'discount_type' => $discountType,
                'discount' => floatval($data['discount']),
                'valid_from' => $validFrom,
                'valid_to' => $validTo,
-               'is_active' => isset($data['is_active']) ? filter_var($data['is_active'], FILTER_VALIDATE_BOOLEAN) : true,
+               'is_active' => array_key_exists('is_active', $data)
+                  ? filter_var(trim((string) $data['is_active']), FILTER_VALIDATE_BOOLEAN)
+                  : true,
                'created_by' => $userId,
                'created_at' => $now,
                'updated_at' => $now,
@@ -336,26 +357,34 @@ class CourseCouponController extends Controller
                }
             }
 
-            $allCodes[] = $code;
             $records[] = $record;
          }
       } else {
          // Simple mode: codes only, shared settings
-         $codes = array_filter(
-            array_map('trim', preg_split('/[\r\n,]+/', $content)),
-            fn($code) => $code !== ''
-         );
-         $codes = array_unique($codes);
-         $allCodes = array_map('strtoupper', $codes);
+         $simpleDatesFrom = $this->importedTimestamp($request->valid_from);
+         $simpleDatesTo = $this->importedTimestamp($request->valid_to);
+         if ($simpleDatesFrom === false || $simpleDatesTo === false) {
+            return back()->withErrors(['csv_content' => 'Dates must be between 1970 and 2037.']);
+         }
 
-         foreach ($allCodes as $code) {
+         $splitCodes = preg_split('/[\r\n,]+/', $content);
+         $codes = array_unique(array_map(
+            fn ($code) => strtoupper(trim((string) $code)),
+            array_filter($splitCodes ?: [], fn ($code) => trim((string) $code) !== '')
+         ));
+
+         foreach ($codes as $code) {
+            if (strlen($code) > 255) {
+               $errors[] = 'A code is too long.';
+               continue;
+            }
             $records[] = [
                'code' => $code,
                'course_id' => $request->course_id ?: null,
                'discount_type' => $request->discount_type,
                'discount' => $request->discount,
-               'valid_from' => $request->valid_from,
-               'valid_to' => $request->valid_to,
+               'valid_from' => $simpleDatesFrom,
+               'valid_to' => $simpleDatesTo,
                'is_active' => $request->boolean('is_active', true),
                'created_by' => $userId,
                'created_at' => $now,
@@ -364,14 +393,28 @@ class CourseCouponController extends Controller
          }
       }
 
+      $recordsByCode = [];
+      foreach ($records as $record) {
+         $recordsByCode[strtoupper((string) $record['code'])] = $record;
+      }
+      $records = array_values($recordsByCode);
+      $allCodes = array_keys($recordsByCode);
+
       if (empty($records)) {
          $msg = 'No valid coupon codes found.';
          if (!empty($errors)) $msg .= ' Errors: ' . implode(' ', array_slice($errors, 0, 5));
          return back()->withErrors(['csv_content' => $msg]);
       }
 
-      $existingCoupons = CourseCoupon::whereIn('code', $allCodes)->get()->keyBy('code');
-      $existingCodes = $existingCoupons->keys()->toArray();
+      $existingCoupons = CourseCoupon::query()
+         ->where(function ($query) use ($allCodes) {
+            foreach (array_chunk($allCodes, 500) as $chunk) {
+               $query->orWhereIn(DB::raw('UPPER(code)'), $chunk);
+            }
+         })
+         ->get()
+         ->keyBy(fn (CourseCoupon $coupon) => strtoupper((string) $coupon->code));
+      $existingCodes = $existingCoupons->keys()->all();
 
       $newRecords = array_filter($records, fn($r) => !in_array($r['code'], $existingCodes));
       $duplicateRecords = array_filter($records, fn($r) => in_array($r['code'], $existingCodes));
@@ -380,69 +423,81 @@ class CourseCouponController extends Controller
       $updated = 0;
       $skipped = 0;
 
-      if (!empty($newRecords)) {
-         $emailLists = [];
+      try {
+         if (!empty($newRecords)) {
+            $emailLists = [];
 
-         foreach ($newRecords as $record) {
-            if (array_key_exists('assigned_email_list', $record)) {
-               $emailLists[$record['code']] = $record['assigned_email_list'];
+            foreach ($newRecords as $record) {
+               if (array_key_exists('assigned_email_list', $record)) {
+                  $emailLists[$record['code']] = $record['assigned_email_list'];
+               }
             }
+
+            DB::transaction(function () use ($newRecords, $emailLists) {
+               $rows = array_map(function (array $record) {
+                  unset($record['assigned_email_list']);
+
+                  return $record;
+               }, array_values($newRecords));
+
+               foreach (array_chunk($rows, 200) as $chunk) {
+                  CourseCoupon::insert($chunk);
+               }
+               $this->syncImportedEmailLists($emailLists);
+            });
+            $imported = count($newRecords);
          }
 
-         DB::transaction(function () use ($newRecords, $emailLists) {
-            CourseCoupon::insert(array_map(function (array $record) {
-               unset($record['assigned_email_list']);
+         if (!empty($duplicateRecords)) {
+            if ($request->on_duplicate === 'update') {
+               foreach ($duplicateRecords as $record) {
+                  $changes = [
+                     'course_id' => $record['course_id'],
+                     'discount_type' => $record['discount_type'],
+                     'discount' => $record['discount'],
+                     'valid_from' => $record['valid_from'],
+                     'valid_to' => $record['valid_to'],
+                     'is_active' => $record['is_active'],
+                  ];
 
-               return $record;
-            }, array_values($newRecords)));
-            $this->syncImportedEmailLists($emailLists);
-         });
-         $imported = count($newRecords);
-      }
-
-      if (!empty($duplicateRecords)) {
-         if ($request->on_duplicate === 'update') {
-            foreach ($duplicateRecords as $record) {
-               $changes = [
-                  'course_id' => $record['course_id'],
-                  'discount_type' => $record['discount_type'],
-                  'discount' => $record['discount'],
-                  'valid_from' => $record['valid_from'],
-                  'valid_to' => $record['valid_to'],
-                  'is_active' => $record['is_active'],
-               ];
-
-               if (array_key_exists('course_coupon_label_id', $record)) {
-                  $changes['course_coupon_label_id'] = $record['course_coupon_label_id'];
-               }
-
-               if (array_key_exists('assigned_email_list', $record)) {
-                  if (Schema::hasColumn('course_coupons', 'assigned_email')) {
-                     $changes['assigned_email'] = $record['assigned_email_list'][0] ?? null;
+                  if (array_key_exists('course_coupon_label_id', $record)) {
+                     $changes['course_coupon_label_id'] = $record['course_coupon_label_id'];
                   }
-
-                  if ($record['assigned_email_list'] !== [] && Schema::hasColumn('course_coupons', 'show_on_catalog')) {
-                     $changes['show_on_catalog'] = false;
-                  }
-               } elseif (array_key_exists('assigned_email', $record)) {
-                  $changes['assigned_email'] = $record['assigned_email'];
-                  if ($record['assigned_email'] !== null && Schema::hasColumn('course_coupons', 'show_on_catalog')) {
-                     $changes['show_on_catalog'] = false;
-                  }
-               }
-
-               DB::transaction(function () use ($existingCoupons, $record, $changes) {
-                  $existingCoupons[$record['code']]->update($changes);
 
                   if (array_key_exists('assigned_email_list', $record)) {
-                     $existingCoupons[$record['code']]->replaceAssignedEmails($record['assigned_email_list']);
+                     if (Schema::hasColumn('course_coupons', 'assigned_email')) {
+                        $changes['assigned_email'] = $record['assigned_email_list'][0] ?? null;
+                     }
+
+                     if ($record['assigned_email_list'] !== [] && Schema::hasColumn('course_coupons', 'show_on_catalog')) {
+                        $changes['show_on_catalog'] = false;
+                     }
+                  } elseif (array_key_exists('assigned_email', $record)) {
+                     $changes['assigned_email'] = $record['assigned_email'];
+                     if ($record['assigned_email'] !== null && Schema::hasColumn('course_coupons', 'show_on_catalog')) {
+                        $changes['show_on_catalog'] = false;
+                     }
                   }
-               });
+
+                  DB::transaction(function () use ($existingCoupons, $record, $changes) {
+                     $existingCoupons[$record['code']]->update($changes);
+
+                     if (array_key_exists('assigned_email_list', $record)) {
+                        $existingCoupons[$record['code']]->replaceAssignedEmails($record['assigned_email_list']);
+                     }
+                  });
+               }
+               $updated = count($duplicateRecords);
+            } else {
+               $skipped = count($duplicateRecords);
             }
-            $updated = count($duplicateRecords);
-         } else {
-            $skipped = count($duplicateRecords);
          }
+      } catch (QueryException $exception) {
+         report($exception);
+
+         return back()->withErrors([
+            'csv_content' => 'Could not save these coupons. Check the file for duplicate codes and try again.',
+         ]);
       }
 
       if ($imported === 0 && $updated === 0) {
@@ -548,6 +603,32 @@ class CourseCouponController extends Controller
       unset($payload['assigned_emails']);
 
       return $emails;
+   }
+
+   /**
+    * Coupon dates are stored in a MySQL TIMESTAMP column, which cannot hold years outside 1970–2037.
+    *
+    * @return string|null|false Null when the cell is empty or not a date. False when it is outside the stored range.
+    */
+   private function importedTimestamp(mixed $value): string|null|false
+   {
+      $value = trim((string) ($value ?? ''));
+
+      if ($value === '') {
+         return null;
+      }
+
+      try {
+         $parsed = Carbon::parse($value);
+      } catch (\Exception) {
+         return null;
+      }
+
+      if ($parsed->year < 1970 || $parsed->year > 2037) {
+         return false;
+      }
+
+      return $parsed->format('Y-m-d H:i:s');
    }
 
    /**
