@@ -1,4 +1,5 @@
 import ChunkedUploaderInput from '@/components/chunked-uploader-input';
+import CourseHeroHeadline from '@/components/course-hero-headline';
 import InputError from '@/components/input-error';
 import LoadingButton from '@/components/loading-button';
 import { Button } from '@/components/ui/button';
@@ -6,7 +7,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { heroHeadlineParts, heroPhrases, isHeroVideoLink, unmatchedHeroPhrases } from '@/lib/course-hero-text';
+import { heroPhrases, isHeroVideoLink, unmatchedHeroPhrases } from '@/lib/course-hero-text';
 import { onHandleChange } from '@/lib/inertia';
 import { useForm, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
@@ -151,6 +152,7 @@ const Hero = () => {
                   placeholder={course.title}
                   maxLength={200}
                />
+               <p className="text-muted-foreground mt-1 text-xs">Press Enter to start a new line on the public page.</p>
                <InputError message={errors.hero_headline} />
             </div>
 
@@ -178,11 +180,7 @@ const Hero = () => {
                   {data.hero_eyebrow.trim() || course.course_category?.title || 'Category'}
                </p>
                <p className="mt-2 text-2xl font-semibold">
-                  {heroHeadlineParts(displayedHeadline, previewPhrases).map((part, index) => (
-                     <span key={`${part.text}-${index}`} className={part.accent ? 'text-accent' : undefined}>
-                        {part.text}
-                     </span>
-                  ))}
+                  <CourseHeroHeadline headline={displayedHeadline} highlights={previewPhrases} />
                </p>
                <p className="text-muted-foreground mt-2 text-sm">{data.hero_paragraph.trim() || course.short_description}</p>
             </div>

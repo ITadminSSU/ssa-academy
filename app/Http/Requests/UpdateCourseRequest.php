@@ -159,7 +159,7 @@ class UpdateCourseRequest extends FormRequest
     {
         $this->merge([
             'hero_eyebrow' => trim((string) $this->input('hero_eyebrow', '')),
-            'hero_headline' => trim((string) $this->input('hero_headline', '')),
+            'hero_headline' => CourseHero::headlineText($this->input('hero_headline', '')) ?? '',
             'hero_paragraph' => trim((string) $this->input('hero_paragraph', '')),
             'hero_highlights' => CourseHero::phrasesFromInput($this->input('hero_highlights', '')),
             'hero_video_source' => $this->input('hero_video_source') === 'upload' ? 'upload' : 'link',

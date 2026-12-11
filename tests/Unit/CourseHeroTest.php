@@ -54,6 +54,32 @@ it('shows each course its own hero and falls back when fields are blank', functi
         ->and($electrical['video'])->toBe('https://cdn.example.com/electrical-preview.mp4');
 });
 
+it('keeps a new line in the public hero headline', function () {
+    $headline = "PLANSWIFT\r\nFUNDAMENTALS\r\nBE REMOTE-ESTIMATING READY";
+    $course = new Course([
+        'title' => 'Planswift Fundamentals',
+        'hero_headline' => $headline,
+        'hero_highlights' => ['BE REMOTE-ESTIMATING READY', 'Not in the headline'],
+    ]);
+    $course->setRelation('course_category', new CourseCategory(['title' => 'Software']));
+
+    $hero = CourseHero::present($course);
+
+    expect($hero['headline'])->toBe("PLANSWIFT\nFUNDAMENTALS\nBE REMOTE-ESTIMATING READY")
+        ->and($hero['highlights'])->toBe(['BE REMOTE-ESTIMATING READY']);
+
+    $request = UpdateCourseRequest::create('/courses/1', 'POST', [
+        'tab' => 'hero',
+        'hero_headline' => "  {$headline}  ",
+        'hero_highlights' => '',
+        'hero_video_source' => 'link',
+    ]);
+    $request->setContainer(app())->setRedirector(app('redirect'));
+    $request->validateResolved();
+
+    expect($request->validated()['hero_headline'])->toBe("PLANSWIFT\nFUNDAMENTALS\nBE REMOTE-ESTIMATING READY");
+});
+
 it('keeps the current hero photo and video when the form has no new file', function () {
     createCourseHeroTable();
 

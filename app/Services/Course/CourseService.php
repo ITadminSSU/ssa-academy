@@ -610,7 +610,7 @@ class CourseService extends MediaService
 
       $course->forceFill([
          'hero_eyebrow' => CourseHero::blankToNull($data['hero_eyebrow'] ?? null),
-         'hero_headline' => CourseHero::blankToNull($data['hero_headline'] ?? null),
+         'hero_headline' => CourseHero::headlineText($data['hero_headline'] ?? null),
          'hero_highlights' => $highlights === [] ? null : $highlights,
          'hero_paragraph' => CourseHero::blankToNull($data['hero_paragraph'] ?? null),
          'hero_video' => $nextVideo,

@@ -1,8 +1,9 @@
 import CourseBannerPlaceholder from '@/components/course-banner-placeholder';
+import CourseHeroHeadline from '@/components/course-hero-headline';
 import CourseLaunchCountdown from '@/components/course-launch-countdown';
 import HeroVideoPlayer from '@/components/hero-video-player';
 import courseLanguages from '@/data/course-languages';
-import { heroHeadlineParts, type CourseHeroContent } from '@/lib/course-hero-text';
+import { type CourseHeroContent } from '@/lib/course-hero-text';
 import { canPreviewCourseBeforeLaunch, formatCourseLaunchDate, isCourseComingSoon } from '@/lib/course-launch';
 import { getCourseDuration } from '@/lib/utils';
 import { SharedData } from '@/types/global';
@@ -29,7 +30,6 @@ const CourseHero = ({ course }: { course: Course }) => {
    const comingSoon = isCourseComingSoon(course);
    const launchDate = formatCourseLaunchDate(course);
    const staffPreview = canPreviewCourseBeforeLaunch(course);
-   const headlineParts = heroHeadlineParts(headline, hero?.highlights ?? []);
    const courseLanguage = courseLanguages.find((language) => language.value === course.language);
 
    return (
@@ -86,11 +86,7 @@ const CourseHero = ({ course }: { course: Course }) => {
                ) : null}
 
                <h1 className="font-display text-3xl leading-tight font-bold md:text-4xl lg:text-5xl">
-                  {headlineParts.map((part, index) => (
-                     <span key={`${part.text}-${index}`} className={part.accent ? 'text-accent' : undefined}>
-                        {part.text}
-                     </span>
-                  ))}
+                  <CourseHeroHeadline headline={headline} highlights={hero?.highlights ?? []} />
                </h1>
 
                {course.instructor ? <Instructor course={course} tone="light" /> : null}
