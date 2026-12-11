@@ -13,19 +13,24 @@ class CourseInstructorCard
     {
         $instructor = $course->instructor;
         $user = $instructor?->user;
+        $accountHeading = null;
 
-        if (! $instructor || ! $user) {
+        if ($user) {
+            $designation = trim((string) $instructor->designation);
+            $accountHeading = trim($user->name.', '.($designation !== '' ? $designation : 'Trainer'));
+        }
+
+        $heading = CourseHero::blankToNull($course->instructor_card_name) ?? $accountHeading;
+
+        if ($heading === null || $heading === '') {
             return null;
         }
 
-        $designation = trim((string) $instructor->designation);
-        $accountHeading = trim($user->name.', '.($designation !== '' ? $designation : 'Trainer'));
-        $heading = CourseHero::blankToNull($course->instructor_card_name) ?? $accountHeading;
         $biography = CourseHero::blankToNull($course->instructor_card_biography)
-            ?? CourseHero::blankToNull($instructor->biography)
+            ?? ($instructor ? CourseHero::blankToNull($instructor->biography) : null)
             ?? '';
         $photo = CourseHero::blankToNull($course->instructor_card_photo)
-            ?? CourseHero::blankToNull($user->photo)
+            ?? ($user ? CourseHero::blankToNull($user->photo) : null)
             ?? '';
 
         return [
