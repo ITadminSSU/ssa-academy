@@ -7,6 +7,7 @@ import { Head } from '@inertiajs/react';
 import { Lock } from 'lucide-react';
 import { ReactNode } from 'react';
 import CourseHero from './partials/course-hero';
+import CourseInstructorCard, { CourseInstructorCardContent } from './partials/course-instructor-card';
 import CoursePreview from './partials/course-preview';
 import CourseReviewCarousel from './partials/course-review-carousel';
 import CourseReviews from './partials/course-reviews';
@@ -32,9 +33,17 @@ export interface CourseDetailsProps extends SharedData {
    showUsExperience?: boolean;
    canViewUsExperiencePlans?: boolean;
    courseHero?: CourseHeroContent;
+   instructorCard?: CourseInstructorCardContent | null;
 }
 
-const Show = ({ course, system, translate, showUsExperience = false, canViewUsExperiencePlans = false }: CourseDetailsProps & { translate: any }) => {
+const Show = ({
+   course,
+   system,
+   translate,
+   showUsExperience = false,
+   canViewUsExperiencePlans = false,
+   instructorCard = null,
+}: CourseDetailsProps & { translate: any }) => {
    const { button, frontend } = translate;
 
    const tabs = [
@@ -202,6 +211,8 @@ const Show = ({ course, system, translate, showUsExperience = false, canViewUsEx
                            </TabsContent>
                         ))}
                      </Tabs>
+
+                     {instructorCard?.heading ? <CourseInstructorCard card={instructorCard} /> : null}
                   </div>
 
                   <div className="relative z-10 min-w-0 md:sticky md:top-[calc(4rem+var(--site-alert-offset,0px))] md:max-h-[calc(100dvh-4rem-var(--site-alert-offset,0px))] md:self-start md:overflow-y-auto">

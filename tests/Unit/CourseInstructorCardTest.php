@@ -160,6 +160,28 @@ it('falls back to the instructor account when the card name and biography are bl
         ->and($custom['photo'])->toBe('https://cdn.example.com/custom.jpg');
 });
 
+it('shows a saved instructor card even when the course has no instructor account', function () {
+    $course = new Course([
+        'instructor_card_name' => 'Engr. Aaron, Roofing Instructor',
+        'instructor_card_biography' => "First paragraph.\n\nSecond paragraph.",
+        'instructor_card_photo' => 'https://cdn.example.com/aaron.jpg',
+    ]);
+
+    $card = CourseInstructorCard::present($course);
+
+    expect($card['heading'])->toBe('ENGR. AARON, ROOFING INSTRUCTOR')
+        ->and($card['biography'])->toBe("First paragraph.\n\nSecond paragraph.")
+        ->and($card['photo'])->toBe('https://cdn.example.com/aaron.jpg');
+
+    $empty = new Course([
+        'instructor_card_name' => '   ',
+        'instructor_card_biography' => '',
+        'instructor_card_photo' => null,
+    ]);
+
+    expect(CourseInstructorCard::present($empty))->toBeNull();
+});
+
 it('keeps the current photo when the instructor card form has no new file', function () {
     $request = UpdateCourseRequest::create('/courses/1', 'POST', [
         'tab' => 'instructor-card',
