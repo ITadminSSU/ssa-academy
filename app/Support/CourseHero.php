@@ -54,6 +54,16 @@ class CourseHero
         return $text === '' ? null : $text;
     }
 
+    /**
+     * Keep the line breaks an editor typed. Leading and trailing blank lines are removed.
+     */
+    public static function headlineText(mixed $value): ?string
+    {
+        $text = str_replace(["\r\n", "\r"], "\n", trim((string) $value));
+
+        return $text === '' ? null : $text;
+    }
+
     public static function headlineContains(string $headline, string $phrase): bool
     {
         $phrase = trim($phrase);
@@ -143,7 +153,7 @@ class CourseHero
     {
         $course->loadMissing('course_category');
 
-        $headline = self::blankToNull($course->hero_headline) ?? (string) $course->title;
+        $headline = self::headlineText($course->hero_headline) ?? (string) $course->title;
         $phrases = self::phrasesFromInput($course->hero_highlights ?? []);
         $photo = $course->hero_photo ?: $course->banner ?: $course->thumbnail;
         $video = $course->hero_video ?: $course->preview;
