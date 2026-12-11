@@ -7,7 +7,7 @@ use App\Models\Course\Course;
 class CourseInstructorCard
 {
     /**
-     * @return array{heading: string, biography: string, photo: string}|null
+     * @return array{heading: string, biography: string, photo: string, rating: float|null}|null
      */
     public static function present(Course $course): ?array
     {
@@ -37,6 +37,18 @@ class CourseInstructorCard
             'heading' => mb_strtoupper($heading),
             'biography' => $biography,
             'photo' => $photo,
+            'rating' => self::rating($instructor),
         ];
+    }
+
+    private static function rating(mixed $instructor): ?float
+    {
+        $value = $instructor?->total_average_rating ?? null;
+
+        if (! is_numeric($value) || (float) $value <= 0) {
+            return null;
+        }
+
+        return round((float) $value, 1);
     }
 }

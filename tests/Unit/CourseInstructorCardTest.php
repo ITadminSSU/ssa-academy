@@ -157,7 +157,16 @@ it('falls back to the instructor account when the card name and biography are bl
 
     expect($custom['heading'])->toBe('ENGR. KRIESHELL, DRYWALL INSTRUCTOR')
         ->and($custom['biography'])->toBe('Course paragraph.')
-        ->and($custom['photo'])->toBe('https://cdn.example.com/custom.jpg');
+        ->and($custom['photo'])->toBe('https://cdn.example.com/custom.jpg')
+        ->and($custom['rating'])->toBeNull();
+
+    $course->instructor->total_average_rating = 4.74;
+
+    expect(CourseInstructorCard::present($course)['rating'])->toBe(4.7);
+
+    $course->instructor->total_average_rating = 0;
+
+    expect(CourseInstructorCard::present($course)['rating'])->toBeNull();
 });
 
 it('shows a saved instructor card even when the course has no instructor account', function () {
@@ -171,7 +180,8 @@ it('shows a saved instructor card even when the course has no instructor account
 
     expect($card['heading'])->toBe('ENGR. AARON, ROOFING INSTRUCTOR')
         ->and($card['biography'])->toBe("First paragraph.\n\nSecond paragraph.")
-        ->and($card['photo'])->toBe('https://cdn.example.com/aaron.jpg');
+        ->and($card['photo'])->toBe('https://cdn.example.com/aaron.jpg')
+        ->and($card['rating'])->toBeNull();
 
     $empty = new Course([
         'instructor_card_name' => '   ',
