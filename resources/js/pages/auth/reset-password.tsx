@@ -46,6 +46,8 @@ export default function ResetPassword({ token, email }: ResetPasswordProps) {
       <AuthLayout title={auth.reset_title} description={auth.reset_description}>
          <Head title={auth.reset_title} />
 
+         {auth.reset_password_hint && <p className="text-muted-foreground -mt-2 text-sm leading-relaxed">{auth.reset_password_hint}</p>}
+
          <form onSubmit={submit}>
             <div className="grid gap-6">
                <div className="grid gap-2">
@@ -95,7 +97,7 @@ export default function ResetPassword({ token, email }: ResetPasswordProps) {
                </div>
 
                <LoadingButton className="mt-4 w-full" loading={processing}>
-                  {button.submit}
+                  {button.reset_password || button.submit}
                </LoadingButton>
             </div>
          </form>

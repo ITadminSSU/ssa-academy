@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\HelpCenterArticle;
 use App\Models\User;
 use App\Notifications\ResetPasswordNotification;
 use Illuminate\Support\Facades\Notification;
@@ -18,6 +19,10 @@ test('reset password link screen can be rendered', function () {
         ->component('auth/forgot-password')
         ->where('resetLinkSent', false)
         ->where('resendAvailableIn', 0)
+        ->where('translate.auth.forgot_steps_heading', __('auth.forgot_steps_heading'))
+        ->where('translate.auth.forgot_step_1', __('auth.forgot_step_1'))
+        ->where('translate.auth.forgot_step_4', __('auth.forgot_step_4'))
+        ->where('translate.button.send_reset_link', __('button.send_reset_link'))
     );
 });
 
@@ -130,4 +135,35 @@ test('password can be reset with valid token', function () {
 
         return true;
     });
+});
+
+test('reset password screen uses last-step copy', function () {
+    Notification::fake();
+
+    $user = User::factory()->create();
+
+    $this->post('/forgot-password', ['email' => $user->email]);
+
+    Notification::assertSentTo($user, ResetPasswordNotification::class, function ($notification) use ($user) {
+        $this->get('/password-reset/'.$notification->token.'?email='.rawurlencode($user->email))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('auth/reset-password')
+                ->where('translate.auth.reset_title', __('auth.reset_title'))
+                ->where('translate.auth.reset_password_hint', __('auth.reset_password_hint'))
+            );
+
+        return true;
+    });
+});
+
+test('help center includes a published forgot password guide', function () {
+    $article = HelpCenterArticle::query()->where('slug', 'how-to-reset-a-forgotten-password')->first();
+
+    expect($article)->not->toBeNull()
+        ->and($article->title)->toBe('How to reset a forgotten password')
+        ->and($article->category)->toBe('account')
+        ->and($article->is_published)->toBeTrue()
+        ->and($article->body)->toContain('Click Forgot Password')
+        ->and($article->body)->toContain('Send reset link');
 });

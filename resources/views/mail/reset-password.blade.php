@@ -57,8 +57,14 @@
    </h2>
 
    <p style="margin-bottom: 1.5em;">
-      You are receiving this email because we received a password reset request for your account.
+      We received a request to reset the password for your account. Use the button below, then choose a new password.
    </p>
+
+   <ol style="margin: 0 0 1.5em; padding-left: 1.25em;">
+      <li style="margin-bottom: 0.5em;">Click Reset Password.</li>
+      <li style="margin-bottom: 0.5em;">Type a new password twice.</li>
+      <li style="margin-bottom: 0.5em;">Log in with your email and the new password.</li>
+   </ol>
 
    <a
       href="{{ $url }}"
@@ -68,11 +74,11 @@
    </a>
 
    <p style="margin-bottom: 1em;">
-      This password reset link will expire in {{ $count }} minutes.
+      This password reset link will expire in {{ $count }} minutes and can be used once.
    </p>
 
    <p style="margin-bottom: 1em;">
-      If you did not request a password reset, no further action is required.
+      If you did not ask to reset your password, you can ignore this email. Your password will stay the same.
    </p>
 
    <p style="margin: 2em 0 0;">

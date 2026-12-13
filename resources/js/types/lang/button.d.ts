@@ -121,6 +121,7 @@ interface ButtonLang {
    continue_with_google: string;
    forgot_password: string;
    email_password_reset_link: string;
+   send_reset_link: string;
    resend_verification_email: string;
    confirm_password: string;
    reset_password: string;

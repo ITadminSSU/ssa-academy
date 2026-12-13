@@ -127,6 +127,7 @@ return [
     'continue_with_google' => 'Continue With Google',
     'forgot_password' => 'Forgot password?',
     'email_password_reset_link' => 'Email password reset link',
+    'send_reset_link' => 'Send reset link',
     'resend_verification_email' => 'Resend code',
     'confirm_password' => 'Confirm password',
     'reset_password' => 'Reset password',
