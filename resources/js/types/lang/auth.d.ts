@@ -38,6 +38,7 @@ interface AuthLang {
    // Forgot Password
    forgot_description: string;
    return_to_login: string;
+   password_reset_resend_in?: string;
 
    // Reset Password
    reset_title: string;

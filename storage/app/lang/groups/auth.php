@@ -21,7 +21,7 @@ return [
             'throttle' => 'Too many login attempts. Please try again in :seconds seconds.',
             'password_updated' => 'Your password has been updated.',
             'verification_link_sent' => 'A fresh verification code has been sent to your email address.',
-            'password_reset_sent' => 'We have emailed your password reset link.',
+            'password_reset_sent' => 'Check your inbox for the password reset link. If you do not see it, look in spam, junk, or promotions.',
             'google_auth_settings' => 'Google Auth Settings',
             'google_auth_description' => 'Google Auth Description',
         ]
@@ -70,6 +70,7 @@ return [
         'properties' => [
             'forgot_description' => 'Enter your email to receive a password reset link',
             'return_to_login' => 'Or, return to',
+            'password_reset_resend_in' => 'Resend in :seconds s',
         ]
     ],
 
