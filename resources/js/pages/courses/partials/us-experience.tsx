@@ -24,7 +24,7 @@ const UsExperience = () => {
             <>
                <p className="text-muted-foreground mb-6 text-sm">
                   Practice takeoff plans included with a monthly subscription. Enrolled students download drawings, fill the Excel
-                  BOQ, and unlock the next plan after a passing score.
+                  BOQ, and unlock the next set of up to 3 plans after the open set is passed.
                </p>
                {usExperiencePreview.length > 0 ? (
                   <div className="space-y-6">
@@ -52,7 +52,7 @@ const UsExperience = () => {
                   <p className="text-foreground font-medium">{accessMessage}</p>
                   <p>
                      Practice takeoff plans are included with enrollment. After you subscribe, you can download drawings, fill the
-                     Excel BOQ, and unlock the next plan after a passing score.
+                     Excel BOQ, and unlock the next set of up to 3 plans after the open set is passed.
                   </p>
                </div>
             </div>

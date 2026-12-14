@@ -6,7 +6,7 @@ use App\Services\UsExperience\UsExperienceUnlockService;
 use Modules\Exam\Services\QuantityTakeoffGradingService;
 
 it('uses 2% of expected quantity as the US Experience default band', function () {
-    $grader = new QuantityTakeoffGradingService();
+    $grader = new QuantityTakeoffGradingService;
     $key = [[
         'key' => 'item-a',
         'item' => 'Drywall',
@@ -24,7 +24,7 @@ it('uses 2% of expected quantity as the US Experience default band', function ()
 });
 
 it('uses a trainer percent override instead of the 2% default', function () {
-    $grader = new QuantityTakeoffGradingService();
+    $grader = new QuantityTakeoffGradingService;
     $key = [[
         'key' => 'item-a',
         'item' => 'Drywall',
@@ -44,7 +44,7 @@ it('uses a trainer percent override instead of the 2% default', function () {
 });
 
 it('keeps a legacy absolute override until the trainer re-saves as a percent', function () {
-    $grader = new QuantityTakeoffGradingService();
+    $grader = new QuantityTakeoffGradingService;
     $key = [[
         'key' => 'item-a',
         'item' => 'Drywall',
@@ -63,7 +63,7 @@ it('keeps a legacy absolute override until the trainer re-saves as a percent', f
 });
 
 it('does not apply exam unit floors when a percent default is provided', function () {
-    $grader = new QuantityTakeoffGradingService();
+    $grader = new QuantityTakeoffGradingService;
     $key = [[
         'key' => 'item-a',
         'item' => 'Area',
@@ -78,7 +78,7 @@ it('does not apply exam unit floors when a percent default is provided', functio
 });
 
 it('uses 1% or the unit floor for exam lines with no override', function () {
-    $grader = new QuantityTakeoffGradingService();
+    $grader = new QuantityTakeoffGradingService;
     $key = [[
         'key' => 'item-a',
         'item' => 'Area',
@@ -92,13 +92,9 @@ it('uses 1% or the unit floor for exam lines with no override', function () {
     expect($result['grading_breakdown'][0]['tolerance'])->toBe(50.0);
 });
 
-it('unlocks the next plan only after the previous plan is passed', function () {
+it('opens the first three plans together and keeps the next set locked until all three pass', function () {
     $service = app(UsExperienceUnlockService::class);
-
-    $first = new UsExperiencePlan(['title' => 'Plan 1', 'group_name' => 'Skills', 'pass_mark' => 85, 'max_attempts' => 10]);
-    $first->id = 1;
-    $second = new UsExperiencePlan(['title' => 'Plan 2', 'group_name' => 'Skills', 'pass_mark' => 85, 'max_attempts' => 10]);
-    $second->id = 2;
+    $plans = usExperiencePlanSet(4);
 
     $failed = new UsExperienceAttempt([
         'attempt_number' => 1,
@@ -107,51 +103,91 @@ it('unlocks the next plan only after the previous plan is passed', function () {
     ]);
 
     $payloads = $service->studentPlanPayloads(
-        collect([$first, $second]),
+        collect($plans),
         collect([
             1 => collect([$failed]),
-            2 => collect(),
         ]),
         true,
         true,
     );
 
-    expect($payloads[0]['status'])->toBe('ongoing');
-    expect($payloads[0]['unlocked'])->toBeTrue();
-    expect($payloads[1]['status'])->toBe('locked');
-    expect($payloads[1]['can_download'])->toBeFalse();
-    expect($payloads[1]['can_submit'])->toBeFalse();
+    expect($payloads[0]['status'])->toBe('ongoing')
+        ->and($payloads[0]['unlocked'])->toBeTrue()
+        ->and($payloads[0]['can_submit'])->toBeTrue()
+        ->and($payloads[1]['unlocked'])->toBeTrue()
+        ->and($payloads[1]['can_download'])->toBeTrue()
+        ->and($payloads[2]['unlocked'])->toBeTrue()
+        ->and($payloads[3]['status'])->toBe('locked')
+        ->and($payloads[3]['can_download'])->toBeFalse()
+        ->and($payloads[3]['can_submit'])->toBeFalse();
 });
 
-it('unlocks plan 2 after plan 1 is passed and keeps scores visible without file actions', function () {
+it('opens the next set only after every plan in the current set is passed', function () {
     $service = app(UsExperienceUnlockService::class);
-
-    $first = new UsExperiencePlan(['title' => 'Plan 1', 'group_name' => 'Skills', 'pass_mark' => 85, 'max_attempts' => 10]);
-    $first->id = 1;
-    $second = new UsExperiencePlan(['title' => 'Plan 2', 'group_name' => 'Skills', 'pass_mark' => 85, 'max_attempts' => 10]);
-    $second->id = 2;
-
+    $plans = usExperiencePlanSet(5);
     $passed = new UsExperienceAttempt([
         'attempt_number' => 1,
         'status' => UsExperienceAttempt::STATUS_PASSED,
         'lines_percent' => 92,
     ]);
 
-    $payloads = $service->studentPlanPayloads(
-        collect([$first, $second]),
+    $twoOfThree = $service->studentPlanPayloads(
+        collect($plans),
         collect([
             1 => collect([$passed]),
-            2 => collect(),
+            2 => collect([$passed]),
+        ]),
+        true,
+        true,
+    );
+
+    expect($twoOfThree[3]['unlocked'])->toBeFalse()
+        ->and($twoOfThree[4]['unlocked'])->toBeFalse();
+
+    $allThree = $service->studentPlanPayloads(
+        collect($plans),
+        collect([
+            1 => collect([$passed]),
+            2 => collect([$passed]),
+            3 => collect([$passed]),
         ]),
         false,
         true,
     );
 
-    expect($payloads[0]['status'])->toBe('passed');
-    expect($payloads[0]['accuracy'])->toBe(92.0);
-    expect($payloads[0]['can_download'])->toBeFalse();
-    expect($payloads[1]['unlocked'])->toBeTrue();
-    expect($payloads[1]['can_submit'])->toBeFalse();
+    expect($allThree[0]['status'])->toBe('passed')
+        ->and($allThree[0]['accuracy'])->toBe(92.0)
+        ->and($allThree[0]['can_download'])->toBeFalse()
+        ->and($allThree[3]['unlocked'])->toBeTrue()
+        ->and($allThree[3]['can_submit'])->toBeFalse()
+        ->and($allThree[4]['unlocked'])->toBeTrue()
+        ->and($allThree[4]['can_download'])->toBeFalse();
+});
+
+it('keeps the next set locked when a plan in the open set has no attempts left', function () {
+    $service = app(UsExperienceUnlockService::class);
+    $plans = usExperiencePlanSet(4);
+    $plans[0]->max_attempts = 1;
+
+    $failed = new UsExperienceAttempt([
+        'attempt_number' => 1,
+        'status' => UsExperienceAttempt::STATUS_FAILED,
+        'lines_percent' => 40,
+    ]);
+
+    $payloads = $service->studentPlanPayloads(
+        collect($plans),
+        collect([
+            1 => collect([$failed]),
+        ]),
+        true,
+        true,
+    );
+
+    expect($payloads[0]['status'])->toBe('failed')
+        ->and($payloads[0]['can_submit'])->toBeFalse()
+        ->and($payloads[1]['unlocked'])->toBeTrue()
+        ->and($payloads[3]['unlocked'])->toBeFalse();
 });
 
 it('hides stored file URLs from the trainer attempt payload', function () {
@@ -252,3 +288,24 @@ it('summarises US Experience plans for the tracking dashboard expand row', funct
         'latest_attempt_id' => null,
     ]);
 });
+
+/**
+ * @return list<UsExperiencePlan>
+ */
+function usExperiencePlanSet(int $count): array
+{
+    $plans = [];
+
+    for ($number = 1; $number <= $count; $number++) {
+        $plan = new UsExperiencePlan([
+            'title' => 'Plan '.$number,
+            'group_name' => 'Skills',
+            'pass_mark' => 85,
+            'max_attempts' => 10,
+        ]);
+        $plan->id = $number;
+        $plans[] = $plan;
+    }
+
+    return $plans;
+}
