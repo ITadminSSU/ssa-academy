@@ -5,7 +5,6 @@ use App\Enums\CourseBillingModel;
 use App\Enums\EnrollmentAccessStatus;
 use App\Enums\LearnerUserType;
 use App\Models\ChatConversation;
-use App\Models\ChatMessage;
 use App\Models\ChatParticipant;
 use App\Models\Course\Course;
 use App\Models\Course\CourseEnrollment;
@@ -132,103 +131,22 @@ afterEach(function () {
     CourseEnrollment::flushEventListeners();
 });
 
-it('backfills missing course DMs for eligible enrollments only', function () {
-    [$instructorUser, $course] = messageSyncCourse();
-
-    $activeA = messageSyncStudent('active-a@example.com');
-    $activeB = messageSyncStudent('active-b@example.com');
-    $reserved = messageSyncStudent('reserved@example.com');
-    $canceled = messageSyncStudent('canceled@example.com');
-    $transferred = messageSyncStudent('transferred@example.com');
-
-    messageSyncEnrollment($activeA, $course, EnrollmentAccessStatus::ACTIVE);
-    messageSyncEnrollment($activeB, $course, EnrollmentAccessStatus::ACTIVE);
-    messageSyncEnrollment($reserved, $course, EnrollmentAccessStatus::RESERVED);
-    messageSyncEnrollment($canceled, $course, EnrollmentAccessStatus::CANCELED);
-    messageSyncEnrollment($transferred, $course, EnrollmentAccessStatus::TRANSFERRED);
-
-    // Existing history on one thread must survive backfill.
-    $existing = app(ChatService::class)->ensureDirectConversation($activeA, $course);
-    $history = ChatMessage::query()->create([
-        'chat_conversation_id' => $existing->id,
-        'user_id' => $activeA->id,
-        'body' => 'Keep me',
-    ]);
-
-    $result = app(ChatService::class)->syncEligibleEnrollmentsForCourse($course);
-
-    expect($result['synced'])->toBe(2)
-        ->and($result['deactivated'])->toBe(3);
-
-    $directStudentIds = ChatConversation::query()
-        ->where('course_id', $course->id)
-        ->where('type', ChatConversationType::Direct)
-        ->pluck('student_user_id')
-        ->sort()
-        ->values()
-        ->all();
-
-    expect($directStudentIds)->toBe([$activeA->id, $activeB->id])
-        ->and(ChatConversation::query()->where('course_id', $course->id)->where('type', ChatConversationType::Group)->count())->toBe(1)
-        ->and(ChatMessage::query()->find($history->id)?->body)->toBe('Keep me');
-
-    $instructorActiveDirects = ChatParticipant::query()
-        ->where('user_id', $instructorUser->id)
-        ->where('is_active', true)
-        ->whereHas('conversation', function ($query) use ($course) {
-            $query->where('course_id', $course->id)
-                ->where('type', ChatConversationType::Direct);
-        })
-        ->count();
-
-    expect($instructorActiveDirects)->toBe(2);
-});
-
-it('is safe to rerun course message backfill', function () {
-    [, $course] = messageSyncCourse();
-    $student = messageSyncStudent('idempotent@example.com');
-    messageSyncEnrollment($student, $course, EnrollmentAccessStatus::ACTIVE);
-
-    $chat = app(ChatService::class);
-    $first = $chat->syncEligibleEnrollmentsForCourse($course);
-    $second = $chat->syncEligibleEnrollmentsForCourse($course);
-
-    expect($first['synced'])->toBe(1)
-        ->and($second['synced'])->toBe(1)
-        ->and(ChatConversation::query()->where('course_id', $course->id)->where('type', ChatConversationType::Direct)->count())->toBe(1)
-        ->and(ChatConversation::query()->where('course_id', $course->id)->where('type', ChatConversationType::Group)->count())->toBe(1);
-});
-
-it('syncs instructor inbox without creating Academy compose threads', function () {
+it('does not create course threads when an instructor opens the inbox', function () {
     [$instructorUser, $course] = messageSyncCourse();
     $student = messageSyncStudent('inbox@example.com');
     messageSyncEnrollment($student, $course, EnrollmentAccessStatus::ACTIVE);
 
-    $otherCourse = messageSyncOtherCourse();
-    $outsider = messageSyncStudent('outsider@example.com');
-    messageSyncEnrollment($outsider, $otherCourse, EnrollmentAccessStatus::ACTIVE);
-
     $inbox = app(ChatService::class)->inboxFor($instructorUser);
-    $types = collect($inbox)->pluck('type')->all();
 
-    $directStudentIds = ChatConversation::query()
-        ->where('type', ChatConversationType::Direct)
-        ->whereIn('course_id', [$course->id, $otherCourse->id])
-        ->pluck('student_user_id')
-        ->all();
-
-    expect(ChatConversation::query()->where('type', ChatConversationType::Academy)->count())->toBe(0)
-        ->and($types)->not->toContain('academy')
-        ->and(collect($inbox)->where('type', 'direct')->count())->toBe(1)
-        ->and(collect($inbox)->where('type', 'group')->count())->toBe(1)
-        ->and($directStudentIds)->toContain($student->id)
-        ->and($directStudentIds)->not->toContain($outsider->id);
+    expect($inbox)->toBe([])
+        ->and(ChatConversation::query()->count())->toBe(0)
+        ->and(ChatConversation::query()->where('type', ChatConversationType::Academy)->count())->toBe(0);
 
     expect(fn () => app(ChatService::class)->openAcademy($instructorUser, $student))
         ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });
 
-it('opens class chat for instructors without creating a self DM', function () {
+it('opens class chat for instructors without creating direct threads', function () {
     [$instructorUser, $course] = messageSyncCourse();
     $student = messageSyncStudent('class-chat@example.com');
     messageSyncEnrollment($student, $course, EnrollmentAccessStatus::ACTIVE);
@@ -239,28 +157,7 @@ it('opens class chat for instructors without creating a self DM', function () {
         ->and(ChatConversation::query()
             ->where('course_id', $course->id)
             ->where('type', ChatConversationType::Direct)
-            ->where('student_user_id', $instructorUser->id)
-            ->exists())->toBeFalse()
-        ->and(ChatConversation::query()
-            ->where('course_id', $course->id)
-            ->where('type', ChatConversationType::Direct)
-            ->where('student_user_id', $student->id)
-            ->exists())->toBeTrue();
-});
-
-it('runs the messages:backfill-course artisan command', function () {
-    [, $course] = messageSyncCourse();
-    $student = messageSyncStudent('artisan@example.com');
-    messageSyncEnrollment($student, $course, EnrollmentAccessStatus::ACTIVE);
-
-    $this->artisan('messages:backfill-course', ['courseId' => $course->id])
-        ->assertSuccessful();
-
-    expect(ChatConversation::query()
-        ->where('course_id', $course->id)
-        ->where('type', ChatConversationType::Direct)
-        ->where('student_user_id', $student->id)
-        ->exists())->toBeTrue();
+            ->count())->toBe(0);
 });
 
 it('lets an instructor open a private thread for an enrolled student who has no conversation yet', function () {
