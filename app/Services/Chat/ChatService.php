@@ -55,6 +55,84 @@ class ChatService
             });
     }
 
+    /**
+     * Create/activate course group + direct threads for every enrollment that
+     * currently qualifies for course messaging. Idempotent; does not delete history.
+     *
+     * @return array{synced: int, skipped: int, deactivated: int}
+     */
+    public function syncEligibleEnrollmentsForCourse(Course $course): array
+    {
+        $synced = 0;
+        $skipped = 0;
+        $deactivated = 0;
+
+        $this->ensureGroupConversation($course);
+
+        CourseEnrollment::query()
+            ->where('course_id', $course->id)
+            ->with(['user', 'subscription'])
+            ->chunkById(100, function ($enrollments) use ($course, &$synced, &$skipped, &$deactivated) {
+                foreach ($enrollments as $enrollment) {
+                    $student = $enrollment->user;
+                    if (! $student || $student->role !== 'student') {
+                        $skipped++;
+
+                        continue;
+                    }
+
+                    $hadAccess = $this->access->canAccessCourseMessaging($student, $course, $enrollment);
+                    $this->syncEnrollmentAccess($student, $course, $enrollment);
+
+                    if ($hadAccess) {
+                        $synced++;
+                    } else {
+                        $deactivated++;
+                    }
+                }
+            });
+
+        return [
+            'synced' => $synced,
+            'skipped' => $skipped,
+            'deactivated' => $deactivated,
+        ];
+    }
+
+    /**
+     * Backfill messaging threads for every course this instructor owns.
+     *
+     * @return array{courses: int, synced: int, skipped: int, deactivated: int}
+     */
+    public function syncCoursesForInstructor(User $instructor): array
+    {
+        $totals = [
+            'courses' => 0,
+            'synced' => 0,
+            'skipped' => 0,
+            'deactivated' => 0,
+        ];
+
+        if ($instructor->role !== 'instructor' || ! $instructor->instructor_id) {
+            return $totals;
+        }
+
+        Course::query()
+            ->where('instructor_id', $instructor->instructor_id)
+            ->orderBy('id')
+            ->chunkById(50, function ($courses) use (&$totals) {
+                foreach ($courses as $course) {
+                    $result = $this->syncEligibleEnrollmentsForCourse($course);
+                    $totals['courses']++;
+                    $totals['synced'] += $result['synced'];
+                    $totals['skipped'] += $result['skipped'];
+                    $totals['deactivated'] += $result['deactivated'];
+                }
+            });
+
+        return $totals;
+    }
+
     public function ensureGroupConversation(Course $course): ChatConversation
     {
         $course->loadMissing('instructor.user');
@@ -186,6 +264,14 @@ class ChatService
     {
         abort_unless($this->access->canAccessCourseMessaging($user, $course), 403);
 
+        // Instructors/admins should refresh eligible student DMs for this course
+        // without creating a bogus "DM" keyed to themselves as the student.
+        if ($this->access->isCourseInstructor($user, $course) || $this->access->isAdmin($user)) {
+            $this->syncEligibleEnrollmentsForCourse($course);
+
+            return $this->ensureGroupConversation($course);
+        }
+
         $conversation = $this->ensureGroupConversation($course);
         $this->syncEnrollmentAccess($user, $course);
 
@@ -199,6 +285,8 @@ class ChatService
     {
         if ($user->role === 'student') {
             $this->syncActiveEnrollmentsForUser($user);
+        } elseif ($user->role === 'instructor') {
+            $this->syncCoursesForInstructor($user);
         }
 
         if ($this->access->isAdmin($user)) {
