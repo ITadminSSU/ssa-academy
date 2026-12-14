@@ -35,6 +35,7 @@ type Props = SharedData & {
    conversations: ConversationListItem[];
    activeConversation: ActiveConversation | null;
    canStartAcademyChat?: boolean;
+   canStartInstructorChat?: boolean;
    filters?: Filters;
 };
 
@@ -224,6 +225,8 @@ function MessageBubble({
 
 type StudentOption = { id: number; name: string; email: string };
 
+type InstructorStudentOption = StudentOption & { course_id: number; course_title: string };
+
 function AcademyComposer() {
    const [open, setOpen] = useState(false);
    const [query, setQuery] = useState('');
@@ -324,11 +327,114 @@ function AcademyComposer() {
    );
 }
 
+function InstructorComposer() {
+   const [open, setOpen] = useState(false);
+   const [query, setQuery] = useState('');
+   const [students, setStudents] = useState<InstructorStudentOption[]>([]);
+   const [loading, setLoading] = useState(false);
+   const [startingKey, setStartingKey] = useState<string | null>(null);
+
+   useEffect(() => {
+      const needle = query.trim();
+      if (!open || needle.length < 2) {
+         setStudents([]);
+         return;
+      }
+
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => {
+         setLoading(true);
+         void fetch(`${route('messages.instructor-students')}?q=${encodeURIComponent(needle)}`, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+            signal: controller.signal,
+         })
+            .then(async (response) => {
+               if (!response.ok) {
+                  return;
+               }
+               const data = (await response.json()) as { students?: InstructorStudentOption[] };
+               setStudents(data.students ?? []);
+            })
+            .finally(() => setLoading(false));
+      }, 250);
+
+      return () => {
+         controller.abort();
+         window.clearTimeout(timer);
+      };
+   }, [open, query]);
+
+   const startChat = (student: InstructorStudentOption) => {
+      const key = `${student.id}-${student.course_id}`;
+      setStartingKey(key);
+      router.post(
+         route('messages.instructor-direct'),
+         { student_id: student.id, course_id: student.course_id },
+         {
+            preserveScroll: true,
+            onFinish: () => setStartingKey(null),
+         },
+      );
+   };
+
+   return (
+      <div className="mt-3">
+         {open ? (
+            <div className="space-y-2">
+               <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium">Message a student</p>
+                  <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => setOpen(false)}>
+                     <X className="h-4 w-4" />
+                  </Button>
+               </div>
+               <Input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search name or email…"
+                  className="h-9"
+                  autoFocus
+               />
+               <div className="max-h-48 overflow-y-auto rounded-md border border-border/60">
+                  {query.trim().length < 2 ? (
+                     <p className="px-3 py-2 text-xs text-muted-foreground">Type at least 2 characters.</p>
+                  ) : loading ? (
+                     <p className="px-3 py-2 text-xs text-muted-foreground">Searching…</p>
+                  ) : students.length === 0 ? (
+                     <p className="px-3 py-2 text-xs text-muted-foreground">No enrolled students match that search.</p>
+                  ) : (
+                     students.map((student) => (
+                        <button
+                           key={`${student.id}-${student.course_id}`}
+                           type="button"
+                           disabled={startingKey === `${student.id}-${student.course_id}`}
+                           className="block w-full border-b border-border/40 px-3 py-2 text-left last:border-b-0 hover:bg-muted/40"
+                           onClick={() => startChat(student)}
+                        >
+                           <p className="truncate text-sm font-medium">{student.name}</p>
+                           <p className="truncate text-xs text-muted-foreground">{student.course_title}</p>
+                           <p className="truncate text-xs text-muted-foreground">{student.email}</p>
+                        </button>
+                     ))
+                  )}
+               </div>
+            </div>
+         ) : (
+            <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => setOpen(true)}>
+               <Plus className="mr-1 h-4 w-4" />
+               New message
+            </Button>
+         )}
+      </div>
+   );
+}
+
 export default function MessagesIndex() {
    const pageProps = usePage<Props>().props;
    const conversations = pageProps.conversations ?? [];
    const activeConversation = pageProps.activeConversation ?? null;
    const canStartAcademyChat = Boolean(pageProps.canStartAcademyChat);
+   const canStartInstructorChat = Boolean(pageProps.canStartInstructorChat);
    const { auth, filters = {} } = pageProps;
    const isLearner = auth.user?.role === 'student';
    const isAdmin = auth.user?.role === 'admin';
@@ -746,6 +852,7 @@ export default function MessagesIndex() {
                      ))}
                   </div>
                   {canStartAcademyChat ? <AcademyComposer /> : null}
+                  {canStartInstructorChat ? <InstructorComposer /> : null}
                </div>
                <div className="min-h-0 flex-1 overflow-y-auto">
                   {mergedConversations.length === 0 ? (

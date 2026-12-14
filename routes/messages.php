@@ -9,6 +9,8 @@ Route::prefix('messages')->name('messages.')->group(function () {
     Route::post('presence', [ChatController::class, 'presence'])->name('presence');
     Route::get('students', [ChatController::class, 'students'])->name('students');
     Route::post('academy', [ChatController::class, 'openAcademy'])->name('academy');
+    Route::get('instructor-students', [ChatController::class, 'instructorStudents'])->name('instructor-students');
+    Route::post('instructor-direct', [ChatController::class, 'openInstructorDirect'])->name('instructor-direct');
     Route::get('course/{course}/dm', [ChatController::class, 'openDirect'])->name('dm');
     Route::get('course/{course}/group', [ChatController::class, 'openGroup'])->name('group');
     Route::get('{conversation}/sync', [ChatController::class, 'sync'])->name('sync');

@@ -5,6 +5,7 @@ namespace App\Services\Chat;
 use App\Enums\ChatAttachmentType;
 use App\Enums\ChatConversationType;
 use App\Enums\ChatParticipantRole;
+use App\Enums\EnrollmentAccessStatus;
 use App\Events\ChatInboxUpdated;
 use App\Events\ChatMessageSent;
 use App\Mail\ChatMessageMail;
@@ -204,6 +205,61 @@ class ChatService
         }
 
         return $this->ensureDirectConversation($user, $course);
+    }
+
+    /**
+     * @return list<array{id: int, name: string, email: string, course_id: int, course_title: string}>
+     */
+    public function searchEnrolledStudentsForInstructor(User $actor, string $query): array
+    {
+        abort_unless($actor->role === 'instructor' && $actor->instructor_id, 403);
+
+        $needle = trim($query);
+        if (mb_strlen($needle) < 2) {
+            return [];
+        }
+
+        return CourseEnrollment::query()
+            ->with(['user:id,name,email', 'course:id,title'])
+            ->where($this->currentEnrollmentConstraint())
+            ->whereHas('course', fn ($course) => $course->where('instructor_id', $actor->instructor_id))
+            ->whereHas('user', function ($user) use ($needle) {
+                $user->where('role', 'student')
+                    ->where(function ($match) use ($needle) {
+                        $match->where('name', 'like', '%'.$needle.'%')
+                            ->orWhere('email', 'like', '%'.$needle.'%');
+                    });
+            })
+            ->limit(40)
+            ->get()
+            ->unique(fn (CourseEnrollment $enrollment) => $enrollment->user_id.'-'.$enrollment->course_id)
+            ->sortBy(fn (CourseEnrollment $enrollment) => mb_strtolower(($enrollment->user?->name ?? '').' '.($enrollment->course?->title ?? '')))
+            ->take(20)
+            ->map(fn (CourseEnrollment $enrollment) => [
+                'id' => (int) $enrollment->user_id,
+                'name' => (string) ($enrollment->user?->name ?? ''),
+                'email' => (string) ($enrollment->user?->email ?? ''),
+                'course_id' => (int) $enrollment->course_id,
+                'course_title' => (string) ($enrollment->course?->title ?? ''),
+            ])
+            ->values()
+            ->all();
+    }
+
+    public function openInstructorDirect(User $instructor, User $student, Course $course): ChatConversation
+    {
+        abort_unless($this->access->isCourseInstructor($instructor, $course), 403);
+        abort_unless($student->role === 'student', 422);
+
+        $enrolled = CourseEnrollment::query()
+            ->where('user_id', $student->id)
+            ->where('course_id', $course->id)
+            ->where($this->currentEnrollmentConstraint())
+            ->exists();
+
+        abort_unless($enrolled, 403);
+
+        return $this->ensureDirectConversation($student, $course);
     }
 
     public function searchStudentsForAcademy(User $actor, string $query): array
@@ -988,6 +1044,17 @@ class ChatService
         if ($this->canView($user, $conversation)) {
             $this->markRead($conversation, $user);
         }
+    }
+
+    private function currentEnrollmentConstraint(): \Closure
+    {
+        return function ($query): void {
+            $query->whereNull('access_status')
+                ->orWhereNotIn('access_status', [
+                    EnrollmentAccessStatus::CANCELED->value,
+                    EnrollmentAccessStatus::TRANSFERRED->value,
+                ]);
+        };
     }
 
     private function setParticipantActiveForCourse(User $user, Course $course, bool $active): void
