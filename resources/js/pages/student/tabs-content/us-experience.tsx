@@ -83,7 +83,7 @@ const UsExperience = () => {
    if (!payload || plans.length === 0) {
       return (
          <p className="text-muted-foreground text-sm">
-            Practice takeoff plans will appear here when your trainer publishes them. Finish each plan (Passed) to unlock the next one.
+            Practice takeoff plans will appear here when your trainer publishes them. Pass each open set of up to 3 plans to unlock the next set.
          </p>
       );
    }
@@ -102,7 +102,7 @@ const UsExperience = () => {
 
          <p className="text-muted-foreground text-sm">
             Download the PDF plans and blank Excel, fill the Quantity Summary, then submit your takeoff PDF and BOQ. Default
-            tolerance is {payload.default_tolerance_percent ?? 2}% of each quantity. Pass a plan to unlock the next.
+            tolerance is {payload.default_tolerance_percent ?? 2}% of each quantity. Pass the open set of up to 3 plans to unlock the next set.
          </p>
 
          <Accordion type="multiple" defaultValue={groups.slice(0, 1).map((group, index) => `${group.name}-${index}`)} className="w-full">

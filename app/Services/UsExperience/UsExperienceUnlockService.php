@@ -13,6 +13,8 @@ use Illuminate\Support\Collection;
 
 class UsExperienceUnlockService
 {
+    private const UNLOCK_SET_SIZE = 3;
+
     public function __construct(
         private SubscriptionAccessService $subscriptionAccess,
         private CourseCompletionGateService $courseGates,
@@ -66,7 +68,7 @@ class UsExperienceUnlockService
     }
 
     /**
-     * Published, ready plans in trainer sort order (one unlock line for the course).
+     * Published, ready plans in trainer sort order. Plans open in sets of three.
      *
      * @return Collection<int, UsExperiencePlan>
      */
@@ -92,18 +94,27 @@ class UsExperienceUnlockService
         bool $canUseFiles,
         bool $canSeeScores,
     ): array {
-        $previousPassed = true;
-        $payloads = [];
+        $passedByIndex = [];
+        $attemptRows = [];
 
-        foreach ($orderedPlans as $plan) {
+        foreach ($orderedPlans->values() as $index => $plan) {
             $attempts = $attemptsByPlanId->get($plan->id)
                 ?? $attemptsByPlanId->get((string) $plan->id)
                 ?? collect();
             $attempts = Collection::wrap($attempts)->sortByDesc('attempt_number')->values();
             $passed = $attempts->contains(fn (UsExperienceAttempt $attempt) => $attempt->isPassed());
+            $passedByIndex[$index] = $passed;
+            $attemptRows[$index] = $attempts;
+        }
+
+        $payloads = [];
+
+        foreach ($orderedPlans->values() as $index => $plan) {
+            $attempts = $attemptRows[$index];
+            $passed = $passedByIndex[$index];
             $attemptsUsed = $attempts->count();
             $attemptsExhausted = ! $passed && $attemptsUsed >= (int) $plan->max_attempts;
-            $unlocked = $previousPassed;
+            $unlocked = $this->setIsOpen($index, $passedByIndex);
 
             if (! $unlocked) {
                 $status = 'locked';
@@ -147,8 +158,6 @@ class UsExperienceUnlockService
                     ]
                     : null,
             ];
-
-            $previousPassed = $passed;
         }
 
         return $payloads;
@@ -156,23 +165,30 @@ class UsExperienceUnlockService
 
     public function previousPlanIsPassed(UsExperiencePlan $plan, Collection $orderedPlans, User $user): bool
     {
+        $orderedPlans = $orderedPlans->values();
         $index = $orderedPlans->search(fn (UsExperiencePlan $item) => (int) $item->id === (int) $plan->id);
 
         if ($index === false) {
             return false;
         }
 
-        if ($index === 0) {
+        $priorPlans = $orderedPlans->slice(0, $this->setStart((int) $index));
+
+        if ($priorPlans->isEmpty()) {
             return true;
         }
 
-        $previous = $orderedPlans[$index - 1];
-
-        return UsExperienceAttempt::query()
-            ->where('us_experience_plan_id', $previous->id)
+        $passedIds = UsExperienceAttempt::query()
+            ->whereIn('us_experience_plan_id', $priorPlans->pluck('id'))
             ->where('user_id', $user->id)
             ->where('status', UsExperienceAttempt::STATUS_PASSED)
-            ->exists();
+            ->pluck('us_experience_plan_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique();
+
+        return $priorPlans->every(
+            fn (UsExperiencePlan $item) => $passedIds->contains((int) $item->id)
+        );
     }
 
     public function assertCanDownload(UsExperiencePlan $plan, Collection $orderedPlans, User $user, bool $canUseFiles, Course $course): void
@@ -232,7 +248,28 @@ class UsExperienceUnlockService
         }
 
         if (! $this->previousPlanIsPassed($plan, $orderedPlans, $user)) {
-            abort(403, 'Pass the previous plan before opening this one.');
+            abort(403, 'Pass the open set of plans before opening this one.');
         }
+    }
+
+    /**
+     * @param  array<int, bool>  $passedByIndex
+     */
+    private function setIsOpen(int $index, array $passedByIndex): bool
+    {
+        $setStart = $this->setStart($index);
+
+        for ($prior = 0; $prior < $setStart; $prior++) {
+            if (! ($passedByIndex[$prior] ?? false)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function setStart(int $index): int
+    {
+        return intdiv($index, self::UNLOCK_SET_SIZE) * self::UNLOCK_SET_SIZE;
     }
 }
