@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\OpenAcademyChatRequest;
+use App\Http\Requests\OpenInstructorDirectRequest;
 use App\Models\ChatConversation;
 use App\Models\ChatMessage;
 use App\Models\Course\Course;
@@ -35,6 +36,7 @@ class ChatController extends Controller
             'conversations' => $conversations,
             'activeConversation' => $active,
             'canStartAcademyChat' => $request->user()?->role === 'admin',
+            'canStartInstructorChat' => $request->user()?->role === 'instructor',
             'filters' => [
                 'q' => $request->query('q'),
                 'filter' => $request->query('filter'),
@@ -59,6 +61,7 @@ class ChatController extends Controller
                 $request->query('mq'),
             ),
             'canStartAcademyChat' => $request->user()?->role === 'admin',
+            'canStartInstructorChat' => $request->user()?->role === 'instructor',
             'filters' => [
                 'q' => $request->query('q'),
                 'filter' => $request->query('filter'),
@@ -222,6 +225,29 @@ class ChatController extends Controller
     public function openAcademy(OpenAcademyChatRequest $request)
     {
         $conversation = $this->chat->openAcademy($request->user(), $request->student());
+
+        return redirect()->route('messages.show', $conversation);
+    }
+
+    public function instructorStudents(Request $request)
+    {
+        abort_unless($request->user()?->role === 'instructor', 403);
+
+        return response()->json([
+            'students' => $this->chat->searchEnrolledStudentsForInstructor(
+                $request->user(),
+                (string) $request->query('q', ''),
+            ),
+        ]);
+    }
+
+    public function openInstructorDirect(OpenInstructorDirectRequest $request)
+    {
+        $conversation = $this->chat->openInstructorDirect(
+            $request->user(),
+            $request->student(),
+            $request->course(),
+        );
 
         return redirect()->route('messages.show', $conversation);
     }

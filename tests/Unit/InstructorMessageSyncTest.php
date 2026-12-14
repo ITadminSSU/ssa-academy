@@ -263,6 +263,85 @@ it('runs the messages:backfill-course artisan command', function () {
         ->exists())->toBeTrue();
 });
 
+it('lets an instructor open a private thread for an enrolled student who has no conversation yet', function () {
+    [$instructorUser, $course] = messageSyncCourse();
+    $otherCourse = messageSyncOtherCourse();
+
+    $student = messageSyncStudent('reserved-student@example.com');
+    $student->forceFill(['name' => 'Reserved Student'])->save();
+    $enrollment = messageSyncEnrollment($student, $course, EnrollmentAccessStatus::RESERVED);
+
+    $outsider = messageSyncStudent('other-course-student@example.com');
+    $outsider->forceFill(['name' => 'Reserved Student Elsewhere'])->save();
+    messageSyncEnrollment($outsider, $otherCourse, EnrollmentAccessStatus::ACTIVE);
+
+    $canceled = messageSyncStudent('canceled-student@example.com');
+    $canceled->forceFill(['name' => 'Canceled Student'])->save();
+    messageSyncEnrollment($canceled, $course, EnrollmentAccessStatus::CANCELED);
+
+    $chat = app(ChatService::class);
+
+    $matches = $chat->searchEnrolledStudentsForInstructor($instructorUser, 'Reserved');
+
+    expect($matches)->toHaveCount(1)
+        ->and($matches[0]['id'])->toBe($student->id)
+        ->and($matches[0]['course_id'])->toBe($course->id)
+        ->and($matches[0]['email'])->toBe('reserved-student@example.com');
+
+    expect($chat->searchEnrolledStudentsForInstructor($instructorUser, 'canceled-student@example.com'))->toBe([]);
+
+    $group = ChatConversation::query()->create([
+        'type' => ChatConversationType::Group,
+        'course_id' => $course->id,
+        'title' => 'Class chat',
+    ]);
+    ChatParticipant::query()->create([
+        'chat_conversation_id' => $group->id,
+        'user_id' => $instructorUser->id,
+        'role' => 'instructor',
+        'is_active' => true,
+    ]);
+
+    $conversation = $chat->openInstructorDirect($instructorUser, $student, $course);
+
+    expect($conversation->type)->toBe(ChatConversationType::Direct)
+        ->and($conversation->course_id)->toBe($course->id)
+        ->and($conversation->student_user_id)->toBe($student->id)
+        ->and($conversation->academy_key)->toBeNull()
+        ->and($chat->canSend($instructorUser, $conversation))->toBeTrue();
+
+    expect(ChatConversation::query()->where('type', ChatConversationType::Group)->count())->toBe(1);
+    expect(ChatParticipant::query()->where('chat_conversation_id', $group->id)->where('user_id', $student->id)->exists())->toBeFalse();
+    expect(ChatConversation::query()->where('type', ChatConversationType::Academy)->count())->toBe(0);
+    expect(ChatParticipant::query()->where('user_id', $student->id)->count())->toBe(1);
+    expect($enrollment->fresh()->access_status)->toBe(EnrollmentAccessStatus::RESERVED);
+
+    $conversation->forceFill([
+        'resolved_at' => now(),
+        'resolved_by' => $instructorUser->id,
+    ])->save();
+    ChatParticipant::query()
+        ->where('chat_conversation_id', $conversation->id)
+        ->where('user_id', $student->id)
+        ->update(['is_muted' => true]);
+
+    $again = $chat->openInstructorDirect($instructorUser, $student, $course);
+
+    expect($again->id)->toBe($conversation->id)
+        ->and($again->fresh()->resolved_at)->not->toBeNull()
+        ->and((bool) ChatParticipant::query()
+            ->where('chat_conversation_id', $conversation->id)
+            ->where('user_id', $student->id)
+            ->value('is_muted'))->toBeTrue();
+
+    expect(fn () => $chat->openInstructorDirect($instructorUser, $outsider, $otherCourse))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(fn () => $chat->openInstructorDirect($instructorUser, $canceled, $course))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(fn () => $chat->searchEnrolledStudentsForInstructor($student, 'Reserved'))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});
+
 /**
  * @return array{0: User, 1: Course}
  */
