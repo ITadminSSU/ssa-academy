@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Models\Course\CourseEnrollment;
-use App\Services\Course\CourseEnrollmentWelcomeMailService;
 use App\Services\Payment\LaunchOfferMailService;
 use Illuminate\Console\Command;
 
@@ -16,10 +15,8 @@ class ResendLaunchOfferEmailsCommand extends Command
 
     protected $description = 'Resend pre-registration / launch offer student emails for testing or recovery';
 
-    public function handle(
-        LaunchOfferMailService $launchMail,
-        CourseEnrollmentWelcomeMailService $welcomeMail,
-    ): int {
+    public function handle(LaunchOfferMailService $launchMail): int
+    {
         $enrollment = CourseEnrollment::query()
             ->with(['user', 'course.instructor.user', 'course.course_category'])
             ->find($this->argument('enrollment'));
@@ -50,7 +47,6 @@ class ResendLaunchOfferEmailsCommand extends Command
         $sendBalanceMid = fn () => $dispatch('Balance mid reminder', fn () => $launchMail->sendBalanceMidReminder($enrollment, $force));
         $sendBalanceFinal = fn () => $dispatch('Balance final reminder', fn () => $launchMail->sendBalanceFinalReminder($enrollment, $force));
         $sendBalancePaid = fn () => $dispatch('Balance paid confirmation', fn () => $launchMail->sendBalancePaidConfirmation($enrollment, $force));
-        $sendWelcome = fn () => $dispatch('Welcome email', fn () => $welcomeMail->sendForEnrollment($enrollment, $force));
         $sendForfeit = fn () => $dispatch('Forfeit notice', fn () => $launchMail->sendForfeitNotice($enrollment, $force));
 
         $types = [
@@ -59,9 +55,14 @@ class ResendLaunchOfferEmailsCommand extends Command
             'balance-mid' => $sendBalanceMid,
             'balance-final' => $sendBalanceFinal,
             'balance-paid' => $sendBalancePaid,
-            'welcome' => $sendWelcome,
             'forfeit' => $sendForfeit,
         ];
+
+        if ($type === 'welcome') {
+            $this->warn('The course welcome email is no longer sent. GoHighLevel sends the enrollment message.');
+
+            return self::SUCCESS;
+        }
 
         if ($type === 'all') {
             foreach ($types as $sender) {
