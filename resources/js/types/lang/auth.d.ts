@@ -37,12 +37,22 @@ interface AuthLang {
 
    // Forgot Password
    forgot_description: string;
+   forgot_steps_heading: string;
+   forgot_step_1: string;
+   forgot_step_2: string;
+   forgot_step_3: string;
+   forgot_step_4: string;
+   forgot_sent_next: string;
+   forgot_sent_open_email: string;
+   forgot_sent_missing: string;
+   forgot_need_help: string;
    return_to_login: string;
    password_reset_resend_in?: string;
 
    // Reset Password
    reset_title: string;
    reset_description: string;
+   reset_password_hint: string;
 
    // Confirm Password
    confirm_title: string;

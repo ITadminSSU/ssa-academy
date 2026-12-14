@@ -61,6 +61,8 @@ export default function ForgotPassword({
       (resetLinkSent ? auth.password_reset_sent : '');
    const resendLabel = (auth.password_reset_resend_in || 'Resend in :seconds s').replace(':seconds', String(cooldown));
    const isDisabled = processing || cooldown > 0;
+   const sendLabel = button.send_reset_link || button.email_password_reset_link || button.submit;
+   const steps = [auth.forgot_step_1, auth.forgot_step_2, auth.forgot_step_3, auth.forgot_step_4].filter(Boolean);
 
    return (
       <AuthLayout title={auth.forgot_password} description={auth.forgot_description}>
@@ -74,9 +76,28 @@ export default function ForgotPassword({
             <div
                role="status"
                aria-live="polite"
-               className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-center text-sm font-medium text-emerald-800 dark:text-emerald-100"
+               className="space-y-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-900 dark:text-emerald-100"
             >
-               {inboxPrompt}
+               <p className="font-semibold">{auth.forgot_sent_next}</p>
+               <p>{inboxPrompt}</p>
+               <p>{auth.forgot_sent_open_email}</p>
+               <p className="text-emerald-800/80 dark:text-emerald-100/80">{auth.forgot_sent_missing}</p>
+            </div>
+         )}
+
+         {steps.length > 0 && (
+            <div className="space-y-3">
+               <p className="text-sm font-semibold">{auth.forgot_steps_heading}</p>
+               <ol className="space-y-3">
+                  {steps.map((step, index) => (
+                     <li key={step} className="flex gap-3 text-sm">
+                        <span className="bg-primary/10 text-primary mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+                           {index + 1}
+                        </span>
+                        <span className="text-muted-foreground leading-relaxed">{step}</span>
+                     </li>
+                  ))}
+               </ol>
             </div>
          )}
 
@@ -101,10 +122,12 @@ export default function ForgotPassword({
                <div className="my-6 flex items-center justify-start">
                   <Button type="submit" className="w-full" disabled={isDisabled}>
                      {processing && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                     {cooldown > 0 ? resendLabel : button.submit}
+                     {cooldown > 0 ? resendLabel : sendLabel}
                   </Button>
                </div>
             </form>
+
+            {auth.forgot_need_help && <p className="text-muted-foreground text-center text-sm leading-relaxed">{auth.forgot_need_help}</p>}
 
             <div className="text-muted-foreground space-x-1 text-center text-sm">
                <span>{auth.return_to_login}</span>

@@ -56,6 +56,7 @@ const ForgetPassword = () => {
       <Card className="border-none">
          <div className="border-b-border border-b px-7 pt-7 pb-4">
             <p className="text18 font-bold">{button.forget_password}</p>
+            {auth.forgot_description && <p className="text-muted-foreground mt-2 text-sm leading-relaxed">{auth.forgot_description}</p>}
          </div>
 
          <form onSubmit={submit} className="px-7 py-8">
@@ -67,6 +68,10 @@ const ForgetPassword = () => {
                >
                   {inboxPrompt}
                </div>
+            )}
+
+            {auth.forgot_sent_open_email && sent && (
+               <p className="text-muted-foreground mb-5 text-sm leading-relaxed">{auth.forgot_sent_open_email}</p>
             )}
 
             <div>

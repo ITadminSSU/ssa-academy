@@ -47,13 +47,23 @@ return [
     'have_account' => 'Already have an account?',
 
     // Forgot Password
-    'forgot_description' => 'Enter your email to receive a password reset link',
-    'return_to_login' => 'Or, return to',
+    'forgot_description' => 'No problem. Follow the steps below and we will email you a link to choose a new password.',
+    'forgot_steps_heading' => 'How to reset your password',
+    'forgot_step_1' => 'Enter the email you use to log in, then click Send reset link.',
+    'forgot_step_2' => 'Open the email we send. If you do not see it, check Spam, Junk, or Promotions.',
+    'forgot_step_3' => 'Click Reset Password in that email. The link works for 60 minutes and can be used once.',
+    'forgot_step_4' => 'Type a new password twice, then log in with it.',
+    'forgot_sent_next' => 'What to do next',
+    'forgot_sent_open_email' => 'Open the email, then click the Reset Password button.',
+    'forgot_sent_missing' => 'No email yet? Check Spam or Junk, wait a minute, and try again when the button is ready.',
+    'forgot_need_help' => 'Still stuck? Email training@smartsourcingusa.com and tell us the email on the account.',
+    'return_to_login' => 'Remember your password?',
     'password_reset_resend_in' => 'Resend in :seconds s',
 
     // Reset Password
-    'reset_title' => 'Reset password',
-    'reset_description' => 'Please enter your new password below',
+    'reset_title' => 'Choose a new password',
+    'reset_description' => 'You are on the last step. Type a new password twice, then you can log in.',
+    'reset_password_hint' => 'Use at least 8 characters. Both boxes must match.',
 
     // Confirm Password
     'confirm_title' => 'Confirm your password',
