@@ -192,25 +192,6 @@ vendor/bin/pest --filter=Subscription
 
 ---
 
-## Instructor course messaging backfill (ops)
-
-Instructors see course DMs only when a `chat_participants` row exists. New enrollments with player access still sync on create/update, and instructors also sync their courses when opening Messages or Class chat. For existing gaps (students enrolled before threads existed), run a one-time backfill:
-
-```bash
-# Preview counts only
-php artisan messages:backfill-course --dry-run
-
-# One course
-php artisan messages:backfill-course {courseId}
-
-# All courses
-php artisan messages:backfill-course
-```
-
-The command is idempotent: it creates missing class + Direct threads and activates eligible participants. It does not delete messages or change Academy admin chat. Re-run safely after deploys if needed.
-
----
-
 ## Support
 
 For issues during UAT, note: role, URL, steps to reproduce, and a screenshot. Report to the project admin or development team.
