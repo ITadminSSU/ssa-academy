@@ -35,6 +35,8 @@ class CourseStudentProgressController extends Controller
             'enrollments' => $progress['enrollments'],
             'summary' => $progress['summary'],
             'sort_by' => $progress['sort_by'],
+            'certificate_template' => $progress['certificate_template'],
+            'certificate_instructor_name' => $progress['certificate_instructor_name'],
         ]);
     }
 }

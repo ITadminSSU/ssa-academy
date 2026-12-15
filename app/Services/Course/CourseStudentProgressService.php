@@ -4,12 +4,14 @@ namespace App\Services\Course;
 
 use App\Models\Course\AssignmentSubmission;
 use App\Models\Course\Course;
+use App\Models\Course\CourseCertificate;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Course\LessonActivitySubmission;
 use App\Models\Course\QuizSubmission;
 use App\Models\Course\SectionLesson;
 use App\Models\Course\SectionQuiz;
 use App\Models\Course\UsExperienceAttempt;
+use App\Models\Course\UsExperienceCertificate;
 use App\Models\Course\UsExperiencePlan;
 use App\Models\Course\WatchHistory;
 use App\Models\User;
@@ -18,7 +20,11 @@ use App\Support\CurriculumSequence;
 use DateTimeInterface;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
+use Modules\Certificate\Models\CertificateTemplate;
+use Modules\Certificate\Services\CertificateService;
 use Modules\Exam\Models\Exam;
 use Modules\Exam\Models\ExamAttempt;
 
@@ -171,6 +177,7 @@ class CourseStudentProgressService
 
         $examAttempts = $this->getStandaloneExamAttempts($course, $userIds);
         $usExperience = $this->getUsExperienceProgress($course, $userIds);
+        $issuedCertificates = $this->issuedCertificatesByUser((int) $course->id, $userIds, $watchHistories);
 
         $students = $allEnrollments->map(function (CourseEnrollment $enrollment) use (
             $course,
@@ -179,11 +186,18 @@ class CourseStudentProgressService
             $assignmentSubmissions,
             $examAttempts,
             $usExperience,
+            $issuedCertificates,
             $quizzes,
             $assignments,
         ) {
             $userId = $enrollment->user_id;
             $watchHistory = $watchHistories->get($userId);
+            $issued = $issuedCertificates[(int) $userId]
+                ?? $issuedCertificates[(string) $userId]
+                ?? [
+                    'course_certificate' => null,
+                    'us_experience_certificates' => [],
+                ];
 
             $completion = $watchHistory
                 ? $this->coursePlayerService->calculateCompletion($course, $watchHistory)
@@ -208,6 +222,8 @@ class CourseStudentProgressService
                     $usExperience['plans'],
                     $userUsExperienceAttempts,
                 ),
+                'course_certificate' => $issued['course_certificate'],
+                'us_experience_certificates' => $issued['us_experience_certificates'],
                 'best_quiz_percent' => $scores['best_quiz_percent'],
                 'overall_score_percent' => $scores['overall_score_percent'],
                 'position' => $this->buildCoursePosition($course, $watchHistory, $completion),
@@ -239,7 +255,128 @@ class CourseStudentProgressService
                 'assignment_count' => $assignments->count(),
             ],
             'sort_by' => $sortBy,
+            'certificate_template' => $this->activeCourseCertificateTemplate(),
+            'certificate_instructor_name' => $this->certificateInstructorName($course),
         ];
+    }
+
+    /**
+     * Issued certificate rows already stored for this roster. This does not create certificates.
+     *
+     * @param  list<int|string>  $userIds
+     * @param  Collection<int|string, WatchHistory>  $watchHistories
+     * @return array<int, array{course_certificate: ?array<string, mixed>, us_experience_certificates: list<array<string, mixed>>}>
+     */
+    private function issuedCertificatesByUser(int $courseId, array $userIds, Collection $watchHistories): array
+    {
+        $issued = [];
+
+        foreach ($userIds as $userId) {
+            $issued[(int) $userId] = [
+                'course_certificate' => null,
+                'us_experience_certificates' => [],
+            ];
+        }
+
+        if ($userIds === [] || $courseId <= 0) {
+            return $issued;
+        }
+
+        if (Schema::hasTable('course_certificates')) {
+            $courseCertificates = CourseCertificate::query()
+                ->where('course_id', $courseId)
+                ->whereIn('user_id', $userIds)
+                ->orderBy('id')
+                ->get();
+
+            foreach ($courseCertificates as $certificate) {
+                $userId = (int) $certificate->user_id;
+                $history = $watchHistories->get($userId) ?? $watchHistories->get((string) $userId);
+                $issuedAt = $history?->completion_date
+                    ? $this->certificateDate($history->completion_date)
+                    : $this->certificateDate($certificate->created_at);
+
+                $issued[$userId]['course_certificate'] = [
+                    'certificate_id' => $certificate->certificate_id,
+                    'verification_reference' => $certificate->verification_reference ?: $certificate->identifier,
+                    'issued_at' => $issuedAt,
+                ];
+            }
+        }
+
+        if (Schema::hasTable('us_experience_certificates')) {
+            $levelCertificates = UsExperienceCertificate::query()
+                ->where('course_id', $courseId)
+                ->whereIn('user_id', $userIds)
+                ->orderBy('id')
+                ->get();
+
+            foreach ($levelCertificates as $certificate) {
+                $userId = (int) $certificate->user_id;
+
+                if (! isset($issued[$userId])) {
+                    continue;
+                }
+
+                $issued[$userId]['us_experience_certificates'][] = [
+                    'group_name' => $certificate->group_name,
+                    'certificate_id' => $certificate->certificate_id,
+                    'verification_reference' => $certificate->verification_reference ?: $certificate->identifier,
+                    'issued_at' => $this->certificateDate($certificate->created_at),
+                ];
+            }
+        }
+
+        return $issued;
+    }
+
+    private function activeCourseCertificateTemplate(): ?array
+    {
+        if (! Schema::hasTable('certificate_templates')) {
+            return null;
+        }
+
+        $template = app(CertificateService::class)->getActiveCertificateTemplate('course');
+
+        if ($template instanceof CertificateTemplate) {
+            return [
+                'id' => $template->id,
+                'type' => $template->type,
+                'name' => $template->name,
+                'logo_path' => $template->logo_path,
+                'background_image_path' => $template->background_image_path,
+                'template_data' => $template->template_data,
+                'is_active' => (bool) $template->is_active,
+            ];
+        }
+
+        return is_array($template) ? $template : null;
+    }
+
+    private function certificateInstructorName(Course $course): ?string
+    {
+        $alreadyLoaded = $course->relationLoaded('instructor');
+
+        if (! $alreadyLoaded && Schema::hasTable('instructors')) {
+            $course->loadMissing('instructor.user');
+        }
+
+        $name = $course->instructor?->user?->name;
+
+        if (! $alreadyLoaded) {
+            $course->unsetRelation('instructor');
+        }
+
+        return is_string($name) && trim($name) !== '' ? $name : null;
+    }
+
+    private function certificateDate(mixed $value): string
+    {
+        if ($value instanceof DateTimeInterface || (is_string($value) && trim($value) !== '')) {
+            return Carbon::parse($value)->format('F j, Y');
+        }
+
+        return '';
     }
 
     /**
