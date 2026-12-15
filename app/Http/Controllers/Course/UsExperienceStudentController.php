@@ -70,7 +70,7 @@ class UsExperienceStudentController extends Controller
         }
 
         $message = $attempt->isPassed()
-            ? 'Plan passed at '.$attempt->lines_percent.'%. A passed set of up to 3 plans unlocks the next set.'
+            ? 'Plan passed at '.$attempt->lines_percent.'%. Up to 3 plans in each level stay open, and passing one opens the next plan in that level.'
             : 'Submitted. Accuracy '.$attempt->lines_percent.'% (pass mark '.$plan->pass_mark.'%). Try again if you have attempts left.';
 
         return back()->with($attempt->isPassed() ? 'success' : 'info', $message);
