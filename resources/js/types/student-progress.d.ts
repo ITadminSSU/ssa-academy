@@ -92,6 +92,26 @@ interface CourseStudentPosition {
    outline: CourseStudentPositionSection[];
 }
 
+interface CourseStudentUsExperienceSummary {
+   label: string;
+   plan_id: number | null;
+   sort_index: number;
+   status: CourseStudentUsExperienceProgress['status'] | null;
+}
+
+interface CourseStudentRosterNote {
+   recommended_for_hiring: boolean | null;
+   instructor_notes: string | null;
+}
+
+type CourseStudentActivityTag = 'active' | 'inactive_week' | 'inactive_two_weeks' | 'inactive_month';
+
+interface CourseStudentRosterFilters {
+   student_label: string;
+   activity_tag: string;
+   recommended: string;
+}
+
 interface CourseStudentProgressRow {
    enrollment: CourseEnrollment;
    completion: CourseCompletion;
@@ -100,11 +120,14 @@ interface CourseStudentProgressRow {
    quizzes: CourseStudentQuizProgress[];
    exams: CourseStudentExamProgress[];
    us_experience?: CourseStudentUsExperienceProgress[];
+   us_experience_progress?: CourseStudentUsExperienceSummary;
    course_certificate?: IssuedCourseCertificate | null;
    us_experience_certificates?: IssuedUsExperienceCertificate[];
    best_quiz_percent: number | null;
    overall_score_percent: number | null;
    position?: CourseStudentPosition;
+   activity_tag?: CourseStudentActivityTag;
+   roster?: CourseStudentRosterNote;
 }
 
-type StudentProgressSortBy = 'name' | 'completion' | 'overall_score' | 'best_quiz';
+type StudentProgressSortBy = 'name' | 'completion' | 'us_experience' | 'overall_score' | 'best_quiz';

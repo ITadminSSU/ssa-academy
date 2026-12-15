@@ -72,6 +72,7 @@ Route::prefix('dashboard/admin')->group(function () {
     Route::get('trainer-metrics', [TrainerMetricsController::class, 'index'])->name('admin.trainer-metrics.index');
     Route::get('student-progress', [CourseStudentProgressController::class, 'index'])->name('admin.student-progress.index');
     Route::get('student-progress/{course}', [CourseStudentProgressController::class, 'show'])->name('admin.student-progress.show');
+    Route::put('student-progress/{course}/enrollments/{enrollment}', [CourseStudentProgressController::class, 'updateRoster'])->name('admin.student-progress.roster.update');
     Route::get('top-performers', [TopPerformerController::class, 'index'])->name('admin.top-performers.index');
 
     // external learner candidate pipeline

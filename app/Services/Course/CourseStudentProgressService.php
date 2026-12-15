@@ -6,6 +6,7 @@ use App\Models\Course\AssignmentSubmission;
 use App\Models\Course\Course;
 use App\Models\Course\CourseCertificate;
 use App\Models\Course\CourseEnrollment;
+use App\Models\Course\CourseEnrollmentRosterNote;
 use App\Models\Course\LessonActivitySubmission;
 use App\Models\Course\QuizSubmission;
 use App\Models\Course\SectionLesson;
@@ -14,6 +15,7 @@ use App\Models\Course\UsExperienceAttempt;
 use App\Models\Course\UsExperienceCertificate;
 use App\Models\Course\UsExperiencePlan;
 use App\Models\Course\WatchHistory;
+use App\Models\StudentLabel;
 use App\Models\User;
 use App\Support\CourseWelcomeEmailCopy;
 use App\Support\CurriculumSequence;
@@ -147,8 +149,13 @@ class CourseStudentProgressService
         $quizzes = SectionQuiz::where('course_id', $course->id)->orderBy('id')->get();
         $assignments = $course->assignments;
 
-        $enrollmentsQuery = CourseEnrollment::with('user')
+        $enrollmentsQuery = CourseEnrollment::query()
             ->where('course_id', $course->id)
+            ->when(Schema::hasTable('student_labels'), function ($query) {
+                $query->with(['user.studentLabels']);
+            }, function ($query) {
+                $query->with('user');
+            })
             ->when(! empty($data['search']), function ($query) use ($data) {
                 $query->whereHas('user', function ($userQuery) use ($data) {
                     $userQuery->where('name', 'LIKE', '%'.$data['search'].'%')
@@ -178,6 +185,7 @@ class CourseStudentProgressService
         $examAttempts = $this->getStandaloneExamAttempts($course, $userIds);
         $usExperience = $this->getUsExperienceProgress($course, $userIds);
         $issuedCertificates = $this->issuedCertificatesByUser((int) $course->id, $userIds, $watchHistories);
+        $rosterNotes = $this->rosterNotesByEnrollment($allEnrollments->pluck('id')->all());
 
         $students = $allEnrollments->map(function (CourseEnrollment $enrollment) use (
             $course,
@@ -189,6 +197,7 @@ class CourseStudentProgressService
             $issuedCertificates,
             $quizzes,
             $assignments,
+            $rosterNotes,
         ) {
             $userId = $enrollment->user_id;
             $watchHistory = $watchHistories->get($userId);
@@ -210,6 +219,12 @@ class CourseStudentProgressService
             $userUsExperienceAttempts = $usExperience['attemptsByUserPlan']->get($userId)
                 ?? $usExperience['attemptsByUserPlan']->get((string) $userId)
                 ?? collect();
+            $usExperiencePlans = $this->mapUsExperienceProgress(
+                $usExperience['plans'],
+                $userUsExperienceAttempts,
+            );
+            $position = $this->buildCoursePosition($course, $watchHistory, $completion);
+            $note = $rosterNotes->get($enrollment->id) ?? $rosterNotes->get((string) $enrollment->id);
 
             return [
                 'enrollment' => $enrollment,
@@ -218,19 +233,25 @@ class CourseStudentProgressService
                 'assignments' => $assignmentProgress,
                 'quizzes' => $quizProgress,
                 'exams' => $examAttempts->get($userId, collect())->values()->all(),
-                'us_experience' => $this->mapUsExperienceProgress(
-                    $usExperience['plans'],
-                    $userUsExperienceAttempts,
-                ),
+                'us_experience' => $usExperiencePlans,
+                'us_experience_progress' => $this->furthestUsExperience($usExperiencePlans),
                 'course_certificate' => $issued['course_certificate'],
                 'us_experience_certificates' => $issued['us_experience_certificates'],
                 'best_quiz_percent' => $scores['best_quiz_percent'],
                 'overall_score_percent' => $scores['overall_score_percent'],
-                'position' => $this->buildCoursePosition($course, $watchHistory, $completion),
+                'position' => $position,
+                'activity_tag' => $this->activityTag($this->activityTimestamp($position['last_active_at'] ?? null, $enrollment)),
+                'roster' => [
+                    'recommended_for_hiring' => $note?->recommended_for_hiring,
+                    'instructor_notes' => $note?->instructor_notes,
+                ],
             ];
         });
 
-        $sortBy = $data['sort_by'] ?? 'overall_score';
+        $filters = $this->rosterFilters($data);
+        $students = $this->filterRosterRows($students, $filters);
+
+        $sortBy = $this->rosterSort((string) ($data['sort_by'] ?? ''));
         $students = $this->sortStudents($students, $sortBy)->values();
 
         $page = max(1, (int) ($data['page'] ?? Paginator::resolveCurrentPage()));
@@ -253,8 +274,13 @@ class CourseStudentProgressService
                 'total_enrollments' => $students->count(),
                 'quiz_count' => $quizzes->count(),
                 'assignment_count' => $assignments->count(),
+                'recommended_count' => $students->filter(
+                    fn ($row) => ($row['roster']['recommended_for_hiring'] ?? null) === true
+                )->count(),
             ],
             'sort_by' => $sortBy,
+            'filters' => $filters,
+            'student_labels' => $this->rosterStudentLabels(),
             'certificate_template' => $this->activeCourseCertificateTemplate(),
             'certificate_instructor_name' => $this->certificateInstructorName($course),
         ];
@@ -736,7 +762,261 @@ class CourseStudentProgressService
             'completion' => $students->sortByDesc(fn ($row) => $row['completion']['completion']),
             'overall_score' => $students->sortByDesc(fn ($row) => $row['overall_score_percent'] ?? -1),
             'best_quiz' => $students->sortByDesc(fn ($row) => $row['best_quiz_percent'] ?? -1),
+            'us_experience' => $students->sortBy(fn ($row) => [
+                -1 * (int) ($row['us_experience_progress']['sort_index'] ?? -1),
+                strtolower($row['enrollment']->user->name ?? ''),
+            ]),
             default => $students->sortBy(fn ($row) => strtolower($row['enrollment']->user->name ?? '')),
+        };
+    }
+
+    /**
+     * Roster sorts the page is allowed to request. Score sorts stay available
+     * to sortStudents for other callers, and are not the roster default.
+     */
+    public function rosterSort(string $sortBy): string
+    {
+        return in_array($sortBy, ['name', 'completion', 'us_experience'], true) ? $sortBy : 'completion';
+    }
+
+    /**
+     * Active means the learner did something in the last 7 days.
+     * With no timestamp at all, they fall into the longest inactive bucket.
+     */
+    public function activityTag(?string $lastActiveAt, ?DateTimeInterface $asOf = null): string
+    {
+        if ($lastActiveAt === null || trim($lastActiveAt) === '') {
+            return 'inactive_month';
+        }
+
+        try {
+            $last = Carbon::parse($lastActiveAt);
+        } catch (\Throwable) {
+            return 'inactive_month';
+        }
+
+        $elapsed = ($asOf?->getTimestamp() ?? now()->getTimestamp()) - $last->getTimestamp();
+
+        if ($elapsed < 7 * 86400) {
+            return 'active';
+        }
+
+        if ($elapsed < 14 * 86400) {
+            return 'inactive_week';
+        }
+
+        if ($elapsed < 30 * 86400) {
+            return 'inactive_two_weeks';
+        }
+
+        return 'inactive_month';
+    }
+
+    /**
+     * Furthest Build Your US Experience plan the learner has started.
+     * Plans must already be in curriculum order. Watching an earlier plan again
+     * does not move this backwards.
+     *
+     * @param  list<array<string, mixed>>  $plans
+     * @return array{label: string, plan_id: int|null, sort_index: int, status: string|null}
+     */
+    public function furthestUsExperience(array $plans): array
+    {
+        $furthest = null;
+        $index = -1;
+
+        foreach (array_values($plans) as $position => $plan) {
+            if (($plan['status'] ?? 'not_started') === 'not_started') {
+                continue;
+            }
+
+            $furthest = $plan;
+            $index = $position;
+        }
+
+        if ($furthest === null) {
+            return [
+                'label' => 'N/A',
+                'plan_id' => null,
+                'sort_index' => -1,
+                'status' => null,
+            ];
+        }
+
+        $title = trim((string) ($furthest['title'] ?? ''));
+        $group = trim((string) ($furthest['group_name'] ?? ''));
+
+        return [
+            'label' => $title !== '' ? $title : ($group !== '' ? $group : 'N/A'),
+            'plan_id' => isset($furthest['plan_id']) ? (int) $furthest['plan_id'] : null,
+            'sort_index' => $index,
+            'status' => $furthest['status'] ?? null,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $rows
+     * @param  array{student_label?: string, activity_tag?: string, recommended?: string}  $filters
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function filterRosterRows(Collection $rows, array $filters): Collection
+    {
+        $label = (string) ($filters['student_label'] ?? '');
+        $activity = (string) ($filters['activity_tag'] ?? '');
+        $recommended = (string) ($filters['recommended'] ?? '');
+
+        return $rows->filter(function (array $row) use ($label, $activity, $recommended) {
+            if ($label !== '' && ! $this->rowMatchesStudentLabel($row, $label)) {
+                return false;
+            }
+
+            if ($activity !== '' && ($row['activity_tag'] ?? '') !== $activity) {
+                return false;
+            }
+
+            if ($recommended !== '' && ! $this->rowMatchesRecommendation($row, $recommended)) {
+                return false;
+            }
+
+            return true;
+        })->values();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{student_label: string, activity_tag: string, recommended: string}
+     */
+    public function rosterFilters(array $data): array
+    {
+        $label = (string) ($data['student_label'] ?? '');
+        $activity = (string) ($data['activity_tag'] ?? '');
+        $recommended = (string) ($data['recommended'] ?? '');
+
+        return [
+            'student_label' => $label === 'none' || ctype_digit($label) ? $label : '',
+            'activity_tag' => in_array($activity, ['active', 'inactive_week', 'inactive_two_weeks', 'inactive_month'], true)
+                ? $activity
+                : '',
+            'recommended' => in_array($recommended, ['yes', 'no', 'unset'], true) ? $recommended : '',
+        ];
+    }
+
+    /**
+     * Saves only the fields the instructor sent. A hiring choice does not clear notes.
+     *
+     * @param  array{recommended_for_hiring?: bool|null, instructor_notes?: string|null}  $data
+     */
+    public function saveRosterNote(CourseEnrollment $enrollment, User $editor, array $data): CourseEnrollmentRosterNote
+    {
+        if (! Schema::hasTable('course_enrollment_roster_notes')) {
+            abort(503, 'Roster notes are not available yet.');
+        }
+
+        $note = CourseEnrollmentRosterNote::query()->firstOrNew([
+            'course_enrollment_id' => $enrollment->id,
+        ]);
+
+        if (array_key_exists('recommended_for_hiring', $data)) {
+            $note->recommended_for_hiring = $data['recommended_for_hiring'];
+        }
+
+        if (array_key_exists('instructor_notes', $data)) {
+            $notes = $data['instructor_notes'];
+            $note->instructor_notes = is_string($notes) && trim($notes) !== '' ? trim($notes) : null;
+        }
+
+        $note->updated_by = $editor->id;
+        $note->save();
+
+        return $note;
+    }
+
+    /**
+     * @param  list<int|string>  $enrollmentIds
+     * @return Collection<int|string, CourseEnrollmentRosterNote>
+     */
+    private function rosterNotesByEnrollment(array $enrollmentIds): Collection
+    {
+        if ($enrollmentIds === [] || ! Schema::hasTable('course_enrollment_roster_notes')) {
+            return collect();
+        }
+
+        return CourseEnrollmentRosterNote::query()
+            ->whereIn('course_enrollment_id', $enrollmentIds)
+            ->get()
+            ->keyBy('course_enrollment_id');
+    }
+
+    /**
+     * @return list<array{id: int, name: string, color: string}>
+     */
+    private function rosterStudentLabels(): array
+    {
+        if (! Schema::hasTable('student_labels')) {
+            return [];
+        }
+
+        return StudentLabel::query()
+            ->orderBy('name')
+            ->get(['id', 'name', 'color'])
+            ->map(fn (StudentLabel $label) => [
+                'id' => (int) $label->id,
+                'name' => $label->name,
+                'color' => $label->color,
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function activityTimestamp(?string $lastActiveAt, CourseEnrollment $enrollment): ?string
+    {
+        if ($lastActiveAt !== null && trim($lastActiveAt) !== '') {
+            return $lastActiveAt;
+        }
+
+        $enrolledAt = $enrollment->entry_date;
+
+        if ($enrolledAt instanceof DateTimeInterface) {
+            return Carbon::parse($enrolledAt)->toAtomString();
+        }
+
+        if (is_string($enrolledAt) && trim($enrolledAt) !== '') {
+            return $enrolledAt;
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function rowMatchesStudentLabel(array $row, string $label): bool
+    {
+        $user = $row['enrollment']->user ?? null;
+        $labels = $user && $user->relationLoaded('studentLabels')
+            ? $user->studentLabels
+            : collect();
+        $ids = $labels->pluck('id')->map(fn ($id) => (int) $id);
+
+        if ($label === 'none') {
+            return $ids->isEmpty();
+        }
+
+        return $ids->contains((int) $label);
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function rowMatchesRecommendation(array $row, string $recommended): bool
+    {
+        $value = $row['roster']['recommended_for_hiring'] ?? null;
+
+        return match ($recommended) {
+            'yes' => $value === true,
+            'no' => $value === false,
+            'unset' => $value === null,
+            default => true,
         };
     }
 

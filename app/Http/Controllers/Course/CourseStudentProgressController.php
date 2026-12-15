@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Course;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\UpdateCourseEnrollmentRosterRequest;
 use App\Models\Course\Course;
+use App\Models\Course\CourseEnrollment;
 use App\Services\Course\CourseStudentProgressService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -35,8 +37,24 @@ class CourseStudentProgressController extends Controller
             'enrollments' => $progress['enrollments'],
             'summary' => $progress['summary'],
             'sort_by' => $progress['sort_by'],
+            'filters' => $progress['filters'],
+            'student_labels' => $progress['student_labels'],
             'certificate_template' => $progress['certificate_template'],
             'certificate_instructor_name' => $progress['certificate_instructor_name'],
         ]);
+    }
+
+    public function updateRoster(UpdateCourseEnrollmentRosterRequest $request, Course $course, CourseEnrollment $enrollment)
+    {
+        $user = Auth::user();
+        $this->progressService->authorizeCourseAccess($course, $user);
+
+        if ((int) $enrollment->course_id !== (int) $course->id) {
+            abort(404);
+        }
+
+        $this->progressService->saveRosterNote($enrollment, $user, $request->validated());
+
+        return back();
     }
 }
