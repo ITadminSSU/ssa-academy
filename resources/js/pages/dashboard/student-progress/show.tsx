@@ -1,8 +1,10 @@
+import DynamicCertificate from '@/components/dynamic-certificate';
 import TableFilter from '@/components/table/table-filter';
 import TableFooter from '@/components/table/table-footer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Progress } from '@/components/ui/progress';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import DashboardLayout from '@/layouts/dashboard/layout';
@@ -23,7 +25,31 @@ interface Props extends SharedData {
       assignment_count: number;
    };
    sort_by: StudentProgressSortBy;
+   certificate_template?: CertificateTemplate | null;
+   certificate_instructor_name?: string | null;
 }
+
+type CertificateView =
+   | { kind: 'course' }
+   | { kind: 'level'; groupName: string };
+
+const groupUsExperiencePlans = (plans: CourseStudentUsExperienceProgress[]) => {
+   const levels: { name: string; plans: CourseStudentUsExperienceProgress[] }[] = [];
+
+   plans.forEach((plan) => {
+      const name = plan.group_name?.trim() || '';
+      const existing = levels.find((level) => level.name === name);
+
+      if (existing) {
+         existing.plans.push(plan);
+         return;
+      }
+
+      levels.push({ name, plans: [plan] });
+   });
+
+   return levels;
+};
 
 const formatPercent = (value: number | null | undefined, fallback: string) => {
    if (value === null || value === undefined) {
@@ -184,12 +210,20 @@ const AssignmentStatusBadge = ({ status }: { status: string }) => {
 const StudentRow = ({
    row,
    courseId,
+   courseTitle,
+   trainingHours,
+   instructorName,
+   certificateTemplate,
    translate,
    expanded,
    onToggle,
 }: {
    row: CourseStudentProgressRow;
    courseId: number;
+   courseTitle: string;
+   trainingHours?: string | null;
+   instructorName?: string | null;
+   certificateTemplate?: CertificateTemplate | null;
    translate: LanguageTranslations;
    expanded: boolean;
    onToggle: () => void;
@@ -199,6 +233,12 @@ const StudentRow = ({
    const passedQuizzes = row.quizzes.filter((q) => q.is_passed).length;
    const submittedAssignments = row.assignments.filter((a) => a.submitted).length;
    const usExperience = row.us_experience ?? [];
+   const usExperienceLevels = groupUsExperiencePlans(usExperience);
+   const levelCertificates = row.us_experience_certificates ?? [];
+   const [viewing, setViewing] = useState<CertificateView | null>(null);
+   const viewingLevel = viewing?.kind === 'level'
+      ? levelCertificates.find((certificate) => certificate.group_name === viewing.groupName)
+      : null;
 
    return (
       <>
@@ -258,9 +298,51 @@ const StudentRow = ({
                )}
             </TableCell>
             <TableCell>
-               <Badge variant={row.course_gates.certificate_unlocked ? 'default' : 'secondary'}>
-                  {row.course_gates.certificate_unlocked ? (dashboard.certificate_ready ?? 'Ready') : (dashboard.in_progress ?? 'In Progress')}
-               </Badge>
+               <div className="flex flex-col items-start gap-2">
+                  <Badge variant={row.course_gates.certificate_unlocked ? 'default' : 'secondary'}>
+                     {row.course_gates.certificate_unlocked ? (dashboard.certificate_ready ?? 'Ready') : (dashboard.in_progress ?? 'In Progress')}
+                  </Badge>
+                  {row.course_certificate && (
+                     <Button size="sm" variant="outline" onClick={() => setViewing({ kind: 'course' })}>
+                        View
+                     </Button>
+                  )}
+               </div>
+               <Dialog open={viewing !== null} onOpenChange={(open) => !open && setViewing(null)}>
+                  <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+                     <DialogHeader>
+                        <DialogTitle>
+                           {viewing?.kind === 'level' ? `${viewing.groupName} certificate` : 'Course certificate'}
+                        </DialogTitle>
+                     </DialogHeader>
+                     {viewing?.kind === 'course' && row.course_certificate && certificateTemplate && (
+                        <DynamicCertificate
+                           template={certificateTemplate}
+                           courseName={courseTitle}
+                           studentName={user.name}
+                           completionDate={row.course_certificate.issued_at || ''}
+                           verificationReference={row.course_certificate.verification_reference}
+                           certificateId={row.course_certificate.certificate_id}
+                           trainingHours={trainingHours}
+                           instructorName={instructorName}
+                        />
+                     )}
+                     {viewing?.kind === 'course' && row.course_certificate && !certificateTemplate && (
+                        <p className="text-muted-foreground text-sm">The instructor hasn&apos;t set up certificates for this course yet.</p>
+                     )}
+                     {viewing?.kind === 'level' && viewingLevel && (
+                        <DynamicCertificate
+                           courseName={courseTitle}
+                           experienceLevel={viewingLevel.group_name}
+                           studentName={user.name}
+                           completionDate={viewingLevel.issued_at || ''}
+                           verificationReference={viewingLevel.verification_reference}
+                           certificateId={viewingLevel.certificate_id}
+                           instructorName={instructorName}
+                        />
+                     )}
+                  </DialogContent>
+               </Dialog>
             </TableCell>
             <TableCell className="text-end">
                <Button size="sm" variant="ghost" onClick={onToggle}>
@@ -361,38 +443,57 @@ const StudentRow = ({
                               </Link>
                            </Button>
                         </div>
-                        <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-                           {usExperience.map((plan) => (
-                              <li key={plan.plan_id} className="rounded-md border bg-background p-2 text-sm">
-                                 <p className="font-medium">{plan.title}</p>
-                                 {plan.group_name && (
-                                    <p className="text-muted-foreground text-xs">{plan.group_name}</p>
-                                 )}
-                                 <div className="mt-1 flex flex-wrap items-center gap-2">
-                                    <UsExperienceStatusBadge status={plan.status} translate={translate} />
-                                    {plan.best_percent !== null && (
-                                       <span>{formatPercent(plan.best_percent, dashboard.no_score_yet)}</span>
-                                    )}
-                                    <span className="text-muted-foreground text-xs">
-                                       {plan.attempts_used}/{plan.max_attempts} {dashboard.attempts ?? 'Attempts'}
-                                    </span>
+                        <div className="space-y-4">
+                           {usExperienceLevels.map((level) => {
+                              const levelCertificate = levelCertificates.find((certificate) => certificate.group_name === level.name);
+
+                              return (
+                                 <div key={level.name || 'level'}>
+                                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                       <p className="text-sm font-medium">{level.name || 'Level'}</p>
+                                       {levelCertificate && (
+                                          <Button
+                                             size="sm"
+                                             variant="outline"
+                                             onClick={() => setViewing({ kind: 'level', groupName: level.name })}
+                                          >
+                                             View {level.name}
+                                          </Button>
+                                       )}
+                                    </div>
+                                    <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+                                       {level.plans.map((plan) => (
+                                          <li key={plan.plan_id} className="rounded-md border bg-background p-2 text-sm">
+                                             <p className="font-medium">{plan.title}</p>
+                                             <div className="mt-1 flex flex-wrap items-center gap-2">
+                                                <UsExperienceStatusBadge status={plan.status} translate={translate} />
+                                                {plan.best_percent !== null && (
+                                                   <span>{formatPercent(plan.best_percent, dashboard.no_score_yet)}</span>
+                                                )}
+                                                <span className="text-muted-foreground text-xs">
+                                                   {plan.attempts_used}/{plan.max_attempts} {dashboard.attempts ?? 'Attempts'}
+                                                </span>
+                                             </div>
+                                             <div className="mt-2">
+                                                <Button asChild size="sm" variant="ghost" className="h-auto px-0">
+                                                   <Link
+                                                      href={route('courses.us-experience.attempts.index', {
+                                                         course: courseId,
+                                                         plan: plan.plan_id,
+                                                         search: user.email,
+                                                      })}
+                                                   >
+                                                      View attempts
+                                                   </Link>
+                                                </Button>
+                                             </div>
+                                          </li>
+                                       ))}
+                                    </ul>
                                  </div>
-                                 <div className="mt-2">
-                                    <Button asChild size="sm" variant="ghost" className="h-auto px-0">
-                                       <Link
-                                          href={route('courses.us-experience.attempts.index', {
-                                             course: courseId,
-                                             plan: plan.plan_id,
-                                             search: user.email,
-                                          })}
-                                       >
-                                          View attempts
-                                       </Link>
-                                    </Button>
-                                 </div>
-                              </li>
-                           ))}
-                        </ul>
+                              );
+                           })}
+                        </div>
                      </div>
                   )}
                </TableCell>
@@ -402,7 +503,16 @@ const StudentRow = ({
    );
 };
 
-const Show = ({ course, students, enrollments, summary, sort_by, translate }: Props) => {
+const Show = ({
+   course,
+   students,
+   enrollments,
+   summary,
+   sort_by,
+   certificate_template = null,
+   certificate_instructor_name = null,
+   translate,
+}: Props) => {
    const { dashboard, button } = translate;
    const [expandedId, setExpandedId] = useState<number | null>(null);
    const page = usePage<SharedData>();
@@ -509,6 +619,10 @@ const Show = ({ course, students, enrollments, summary, sort_by, translate }: Pr
                            key={row.enrollment.id}
                            row={row}
                            courseId={course.id}
+                           courseTitle={course.title}
+                           trainingHours={course.training_hours}
+                           instructorName={certificate_instructor_name}
+                           certificateTemplate={certificate_template}
                            translate={translate}
                            expanded={expandedId === row.enrollment.id}
                            onToggle={() => setExpandedId((current) => (current === row.enrollment.id ? null : row.enrollment.id))}

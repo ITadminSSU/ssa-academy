@@ -42,6 +42,19 @@ interface CourseStudentUsExperienceProgress {
    latest_attempt_id: number | null;
 }
 
+interface IssuedCourseCertificate {
+   certificate_id?: string | null;
+   verification_reference?: string | null;
+   issued_at?: string | null;
+}
+
+interface IssuedUsExperienceCertificate {
+   group_name: string;
+   certificate_id?: string | null;
+   verification_reference?: string | null;
+   issued_at?: string | null;
+}
+
 interface CourseStudentPositionItem {
    id: string;
    type: 'lesson' | 'quiz' | string;
@@ -87,6 +100,8 @@ interface CourseStudentProgressRow {
    quizzes: CourseStudentQuizProgress[];
    exams: CourseStudentExamProgress[];
    us_experience?: CourseStudentUsExperienceProgress[];
+   course_certificate?: IssuedCourseCertificate | null;
+   us_experience_certificates?: IssuedUsExperienceCertificate[];
    best_quiz_percent: number | null;
    overall_score_percent: number | null;
    position?: CourseStudentPosition;
