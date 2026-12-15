@@ -13,7 +13,7 @@ use Illuminate\Support\Collection;
 
 class UsExperienceUnlockService
 {
-    private const UNLOCK_SET_SIZE = 3;
+    private const OPEN_PLAN_LIMIT = 3;
 
     public function __construct(
         private SubscriptionAccessService $subscriptionAccess,
@@ -68,7 +68,7 @@ class UsExperienceUnlockService
     }
 
     /**
-     * Published, ready plans in trainer sort order. Plans open in sets of three.
+     * Published, ready plans in trainer sort order. Each level keeps up to 3 unpassed plans open.
      *
      * @return Collection<int, UsExperiencePlan>
      */
@@ -96,6 +96,7 @@ class UsExperienceUnlockService
     ): array {
         $passedByIndex = [];
         $attemptRows = [];
+        $passedPlanIds = collect();
 
         foreach ($orderedPlans->values() as $index => $plan) {
             $attempts = $attemptsByPlanId->get($plan->id)
@@ -105,6 +106,10 @@ class UsExperienceUnlockService
             $passed = $attempts->contains(fn (UsExperienceAttempt $attempt) => $attempt->isPassed());
             $passedByIndex[$index] = $passed;
             $attemptRows[$index] = $attempts;
+
+            if ($passed) {
+                $passedPlanIds->push((int) $plan->id);
+            }
         }
 
         $payloads = [];
@@ -114,7 +119,7 @@ class UsExperienceUnlockService
             $passed = $passedByIndex[$index];
             $attemptsUsed = $attempts->count();
             $attemptsExhausted = ! $passed && $attemptsUsed >= (int) $plan->max_attempts;
-            $unlocked = $this->setIsOpen($index, $passedByIndex);
+            $unlocked = $this->isWithinOpenWindow($plan, $orderedPlans, $passedPlanIds);
 
             if (! $unlocked) {
                 $status = 'locked';
@@ -166,29 +171,25 @@ class UsExperienceUnlockService
     public function previousPlanIsPassed(UsExperiencePlan $plan, Collection $orderedPlans, User $user): bool
     {
         $orderedPlans = $orderedPlans->values();
-        $index = $orderedPlans->search(fn (UsExperiencePlan $item) => (int) $item->id === (int) $plan->id);
+        $group = (string) $plan->group_name;
+        $sameGroupIds = $orderedPlans
+            ->filter(fn (UsExperiencePlan $item) => (string) $item->group_name === $group)
+            ->pluck('id');
 
-        if ($index === false) {
+        if ($sameGroupIds->isEmpty()) {
             return false;
         }
 
-        $priorPlans = $orderedPlans->slice(0, $this->setStart((int) $index));
-
-        if ($priorPlans->isEmpty()) {
-            return true;
-        }
-
         $passedIds = UsExperienceAttempt::query()
-            ->whereIn('us_experience_plan_id', $priorPlans->pluck('id'))
+            ->whereIn('us_experience_plan_id', $sameGroupIds)
             ->where('user_id', $user->id)
             ->where('status', UsExperienceAttempt::STATUS_PASSED)
             ->pluck('us_experience_plan_id')
             ->map(fn ($id) => (int) $id)
-            ->unique();
+            ->unique()
+            ->values();
 
-        return $priorPlans->every(
-            fn (UsExperiencePlan $item) => $passedIds->contains((int) $item->id)
-        );
+        return $this->isWithinOpenWindow($plan, $orderedPlans, $passedIds);
     }
 
     public function assertCanDownload(UsExperiencePlan $plan, Collection $orderedPlans, User $user, bool $canUseFiles, Course $course): void
@@ -248,28 +249,38 @@ class UsExperienceUnlockService
         }
 
         if (! $this->previousPlanIsPassed($plan, $orderedPlans, $user)) {
-            abort(403, 'Pass the open set of plans before opening this one.');
+            abort(403, 'This plan is still locked. Passing one open plan in this level opens the next.');
         }
     }
 
     /**
-     * @param  array<int, bool>  $passedByIndex
+     * A plan is open while fewer than 3 earlier plans in the same level are still unpassed.
+     *
+     * @param  Collection<int, int|string>  $passedPlanIds
      */
-    private function setIsOpen(int $index, array $passedByIndex): bool
+    private function isWithinOpenWindow(UsExperiencePlan $plan, Collection $orderedPlans, Collection $passedPlanIds): bool
     {
-        $setStart = $this->setStart($index);
+        $orderedPlans = $orderedPlans->values();
+        $index = $orderedPlans->search(fn (UsExperiencePlan $item) => (int) $item->id === (int) $plan->id);
 
-        for ($prior = 0; $prior < $setStart; $prior++) {
-            if (! ($passedByIndex[$prior] ?? false)) {
-                return false;
+        if ($index === false) {
+            return false;
+        }
+
+        $group = (string) $plan->group_name;
+        $passedIds = $passedPlanIds->map(fn ($id) => (int) $id);
+        $unpassedBefore = 0;
+
+        foreach ($orderedPlans->slice(0, (int) $index) as $prior) {
+            if ((string) $prior->group_name !== $group) {
+                continue;
+            }
+
+            if (! $passedIds->contains((int) $prior->id)) {
+                $unpassedBefore++;
             }
         }
 
-        return true;
-    }
-
-    private function setStart(int $index): int
-    {
-        return intdiv($index, self::UNLOCK_SET_SIZE) * self::UNLOCK_SET_SIZE;
+        return $unpassedBefore < self::OPEN_PLAN_LIMIT;
     }
 }
