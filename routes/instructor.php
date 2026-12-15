@@ -185,6 +185,7 @@ Route::prefix('dashboard/trainer')->group(function () {
    // student progress (trainers: own courses; admin: all)
    Route::get('student-progress', [CourseStudentProgressController::class, 'index'])->name('student-progress.index');
    Route::get('student-progress/{course}', [CourseStudentProgressController::class, 'show'])->name('student-progress.show');
+   Route::put('student-progress/{course}/enrollments/{enrollment}', [CourseStudentProgressController::class, 'updateRoster'])->name('student-progress.roster.update');
 
    Route::get('top-performers', [TopPerformerController::class, 'index'])->name('top-performers.index');
 

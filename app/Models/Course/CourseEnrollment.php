@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class CourseEnrollment extends Model
 {
@@ -77,6 +78,11 @@ class CourseEnrollment extends Model
     public function subscription(): BelongsTo
     {
         return $this->belongsTo(Subscription::class);
+    }
+
+    public function rosterNote(): HasOne
+    {
+        return $this->hasOne(CourseEnrollmentRosterNote::class);
     }
 
     public function hasFullAccess(): bool
