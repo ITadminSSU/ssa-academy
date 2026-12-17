@@ -209,6 +209,7 @@ it('shows the spreadsheet columns on the progress roster and keeps details', fun
         ->and($page)->toContain('Instructor Notes')
         ->and($page)->toContain('Most progress')
         ->and($page)->toContain('dashboard.details')
+        ->and($page)->toContain('sticky left-0')
         ->and($page)->not->toContain('Course Score')
         ->and($page)->not->toContain('Best Quiz');
 });

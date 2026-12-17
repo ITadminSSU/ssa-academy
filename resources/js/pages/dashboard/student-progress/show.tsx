@@ -36,6 +36,12 @@ interface Props extends SharedData {
 
 const ROSTER_COLUMN_COUNT = 11;
 
+const stickyStudentHead =
+   'sticky left-0 z-20 min-w-[240px] border-r border-border bg-[color-mix(in_srgb,var(--muted)_30%,var(--card))] shadow-[4px_0_8px_-6px_rgba(22,33,49,0.45)]';
+
+const stickyStudentCell =
+   'sticky left-0 z-10 min-w-[240px] border-r border-border bg-card shadow-[4px_0_8px_-6px_rgba(22,33,49,0.45)] group-hover:bg-[color-mix(in_srgb,var(--primary)_5%,var(--card))]';
+
 type CertificateView = { kind: 'course' } | { kind: 'level'; groupName: string };
 
 const groupUsExperiencePlans = (plans: CourseStudentUsExperienceProgress[]) => {
@@ -237,8 +243,8 @@ const StudentRow = ({
 
    return (
       <>
-         <TableRow>
-            <TableCell>
+         <TableRow className="group border-b-0">
+            <TableCell className={stickyStudentCell}>
                <div className="flex items-center gap-3">
                   <div className="bg-muted flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full">
                      {user.photo ? (
@@ -313,7 +319,7 @@ const StudentRow = ({
             </TableCell>
          </TableRow>
          {expanded && (
-            <TableRow className="bg-muted/30 hover:bg-muted/30">
+            <TableRow className="bg-muted/30 hover:bg-muted/30 border-b-0">
                <TableCell colSpan={ROSTER_COLUMN_COUNT} className="p-4">
                   <div className="mb-4 flex flex-wrap items-center gap-2">
                      <p className="text-sm font-semibold">{dashboard.certificate ?? 'Certificate'}</p>
@@ -653,10 +659,10 @@ const Show = ({
                </div>
             </div>
 
-            <Table className="min-w-[1280px]">
+            <Table className="[&_td]:border-border [&_th]:border-border min-w-[1280px] border-separate border-spacing-0 [&_td]:border-b [&_th]:border-b">
                <TableHeader>
-                  <TableRow>
-                     <TableHead>{dashboard.student}</TableHead>
+                  <TableRow className="border-b-0">
+                     <TableHead className={stickyStudentHead}>{dashboard.student}</TableHead>
                      <TableHead>{dashboard.student_tag ?? 'Student Tag'}</TableHead>
                      <TableHead>{dashboard.date_of_enrollment ?? 'Date of Enrollment'}</TableHead>
                      <TableHead>{dashboard.course_progress ?? 'Course Progress'}</TableHead>
@@ -687,7 +693,7 @@ const Show = ({
                         />
                      ))
                   ) : (
-                     <TableRow>
+                     <TableRow className="border-b-0">
                         <TableCell colSpan={ROSTER_COLUMN_COUNT} className="h-24 text-center">
                            {dashboard.no_results}
                         </TableCell>
