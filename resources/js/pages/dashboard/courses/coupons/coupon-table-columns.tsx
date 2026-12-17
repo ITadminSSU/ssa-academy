@@ -1,3 +1,4 @@
+import { stickyLeadCell, stickyLeadHead, stickyNameAfterOneCell, stickyNameAfterOneHead } from '@/components/table/sticky-name-column';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -40,32 +41,30 @@ const CouponTableColumns = ({ courses, labels, onDelete }: CouponTableColumnsPro
       {
          id: 'select',
          header: ({ table }) => (
-            <div className="pl-4">
-               <Checkbox
-                  checked={table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() && 'indeterminate')}
-                  onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-                  aria-label="Select all"
-               />
-            </div>
+            <Checkbox
+               checked={table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() && 'indeterminate')}
+               onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+               aria-label="Select all"
+            />
          ),
          cell: ({ row }) => (
-            <div className="pl-4">
-               <Checkbox checked={row.getIsSelected()} onCheckedChange={(value) => row.toggleSelected(!!value)} aria-label="Select row" />
-            </div>
+            <Checkbox checked={row.getIsSelected()} onCheckedChange={(value) => row.toggleSelected(!!value)} aria-label="Select row" />
          ),
          enableSorting: false,
+         meta: { headClassName: stickyLeadHead, cellClassName: stickyLeadCell },
       },
       {
          accessorKey: 'code',
          header: 'Coupon Code',
          cell: ({ row }) => (
-            <div className="flex items-center gap-2">
-               <code className="bg-muted rounded px-2 py-1 font-bold">{row.original.code}</code>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+               <code className="bg-muted min-w-0 rounded px-2 py-1 font-bold break-all">{row.original.code}</code>
                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => copyCouponCode(row.original.code)}>
                   <Copy className="h-3 w-3" />
                </Button>
             </div>
          ),
+         meta: { headClassName: stickyNameAfterOneHead, cellClassName: stickyNameAfterOneCell },
       },
       {
          accessorKey: 'discount',
@@ -110,7 +109,7 @@ const CouponTableColumns = ({ courses, labels, onDelete }: CouponTableColumnsPro
                });
 
             return emails.length > 0 ? (
-               <div className="max-w-56 space-y-0.5 break-all text-xs">{emails.join(', ')}</div>
+               <div className="max-w-56 space-y-0.5 text-xs break-all">{emails.join(', ')}</div>
             ) : (
                <span className="text-muted-foreground">Any student</span>
             );

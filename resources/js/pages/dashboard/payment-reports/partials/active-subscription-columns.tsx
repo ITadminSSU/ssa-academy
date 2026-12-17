@@ -1,3 +1,4 @@
+import { stickyNameCell, stickyNameHead } from '@/components/table/sticky-name-column';
 import { Badge } from '@/components/ui/badge';
 import { ColumnDef } from '@tanstack/react-table';
 
@@ -17,7 +18,8 @@ const ActiveSubscriptionColumns = (): ColumnDef<ActiveSubscriptionRow>[] => [
    {
       id: 'student_name',
       header: 'Student name',
-      cell: ({ row }) => textOrDash(row.original.student_name),
+      cell: ({ row }) => <span className="break-words">{row.original.student_name || '—'}</span>,
+      meta: { headClassName: stickyNameHead, cellClassName: stickyNameCell },
    },
    {
       id: 'email',
@@ -45,9 +47,7 @@ const ActiveSubscriptionColumns = (): ColumnDef<ActiveSubscriptionRow>[] => [
       cell: ({ row }) => (
          <Badge
             className={
-               row.original.cancel_at_period_end
-                  ? 'bg-amber-100 text-amber-800 hover:bg-amber-100'
-                  : 'bg-muted text-muted-foreground hover:bg-muted'
+               row.original.cancel_at_period_end ? 'bg-amber-100 text-amber-800 hover:bg-amber-100' : 'bg-muted text-muted-foreground hover:bg-muted'
             }
          >
             {row.original.cancel_label}

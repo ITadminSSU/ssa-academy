@@ -1,9 +1,11 @@
+import { stickyDataRowClass, stickyTableClass } from '@/components/table/sticky-name-column';
 import TableFilter from '@/components/table/table-filter';
 import TableFooter from '@/components/table/table-footer';
-import TableHeader from '@/components/table/table-header';
+import TableHeader, { columnCellClassName } from '@/components/table/table-header';
 import { Card } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import DashboardLayout from '@/layouts/dashboard/layout';
+import { cn } from '@/lib/utils';
 import { SharedData } from '@/types/global';
 import { flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table';
 import { ReactNode } from 'react';
@@ -52,15 +54,17 @@ const PaymentRefundsIndex = (props: Props) => {
                'Track refunds per payment. Use 1-Click Refund for Stripe/PayPal or manually update bank/wire transfer refunds.'}
          </p>
 
-         <Table className="border-border border-y">
+         <Table className={cn('border-border border-y', stickyTableClass)}>
             <TableHeader table={table} />
 
             <TableBody>
                {table.getRowModel().rows?.length ? (
                   table.getRowModel().rows.map((row) => (
-                     <TableRow key={row.id}>
+                     <TableRow key={row.id} className={stickyDataRowClass}>
                         {row.getVisibleCells().map((cell) => (
-                           <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
+                           <TableCell key={cell.id} className={columnCellClassName(cell.column.columnDef.meta)}>
+                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                           </TableCell>
                         ))}
                      </TableRow>
                   ))

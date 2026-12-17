@@ -1,13 +1,14 @@
 import DeleteModal from '@/components/inertia/delete-modal';
 import StudentTagPills from '@/components/student-tag-pills';
+import { stickyNameCell, stickyNameHead } from '@/components/table/sticky-name-column';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Link } from '@inertiajs/react';
 import { ColumnDef } from '@tanstack/react-table';
 import { format } from 'date-fns';
 import { ArrowUpDown, Download, ExternalLink, Eye, Pencil, Trash2 } from 'lucide-react';
-import { Link } from '@inertiajs/react';
 import EditForm from './edit-form';
 
 const roleLabel = (user: User, dashboard?: LanguageTranslations['dashboard']) => {
@@ -68,24 +69,25 @@ const TableColumn = (translate: LanguageTranslations, protectedUserId?: number |
          },
          cell: ({ row }) => (
             <div className="flex items-center gap-2">
-               <Avatar className="h-11 w-11">
+               <Avatar className="h-8 w-8 shrink-0 md:h-11 md:w-11">
                   <AvatarImage src={row.original.photo || ''} className="object-cover" />
                   <AvatarFallback>CN</AvatarFallback>
                </Avatar>
 
-               <div>
-                  <div className="mb-0.5 flex items-center gap-2">
-                     <p className="text-base font-medium">{row.original.name}</p>
+               <div className="min-w-0">
+                  <div className="mb-0.5 flex flex-wrap items-center gap-2">
+                     <p className="text-base font-medium break-words">{row.original.name}</p>
                      {protectedUserId && row.original.id === protectedUserId && (
                         <Badge variant="secondary" className="text-xs">
                            {text(dashboard.primary_admin_badge, 'Primary admin')}
                         </Badge>
                      )}
                   </div>
-                  <p className="text-muted-foreground text-xs">{row.original.email}</p>
+                  <p className="text-muted-foreground text-xs break-all">{row.original.email}</p>
                </div>
             </div>
          ),
+         meta: { headClassName: stickyNameHead, cellClassName: stickyNameCell },
       },
       {
          accessorKey: 'status',

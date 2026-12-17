@@ -1,7 +1,8 @@
+import { stickyNameCell, stickyNameHead } from '@/components/table/sticky-name-column';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ColumnDef } from '@tanstack/react-table';
 import { Link } from '@inertiajs/react';
+import { ColumnDef } from '@tanstack/react-table';
 import { ArrowUpDown, Eye } from 'lucide-react';
 
 export type CandidateStatus = 'new' | 'in_review' | 'shortlisted' | 'hired' | 'rejected';
@@ -35,20 +36,17 @@ const TableColumns = (translate: LanguageTranslations): ColumnDef<User>[] => {
             </Button>
          ),
          cell: ({ row }) => (
-            <div>
-               <p className="font-medium">{row.original.name}</p>
-               <p className="text-muted-foreground text-xs">{row.original.email}</p>
+            <div className="min-w-0">
+               <p className="font-medium break-words">{row.original.name}</p>
+               <p className="text-muted-foreground text-xs break-all">{row.original.email}</p>
             </div>
          ),
+         meta: { headClassName: stickyNameHead, cellClassName: stickyNameCell },
       },
       {
          accessorKey: 'professional_type',
          header: dashboard.professional_type ?? 'Professional Type',
-         cell: ({ row }) => (
-            <span className="text-sm">
-               {row.original.professional_type?.name ?? row.original.professional_type_other ?? '—'}
-            </span>
-         ),
+         cell: ({ row }) => <span className="text-sm">{row.original.professional_type?.name ?? row.original.professional_type_other ?? '—'}</span>,
       },
       {
          id: 'referred_by',
@@ -89,7 +87,12 @@ const TableColumns = (translate: LanguageTranslations): ColumnDef<User>[] => {
          header: dashboard.cv_resume ?? 'CV',
          cell: ({ row }) =>
             row.original.has_cv ? (
-               <a href={route('users.cv.view', { id: row.original.id })} target="_blank" rel="noreferrer" className="text-primary text-sm hover:underline">
+               <a
+                  href={route('users.cv.view', { id: row.original.id })}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-primary text-sm hover:underline"
+               >
                   {dashboard.view_cv ?? 'View CV'}
                </a>
             ) : (
@@ -101,7 +104,12 @@ const TableColumns = (translate: LanguageTranslations): ColumnDef<User>[] => {
          header: dashboard.id_document ?? 'ID',
          cell: ({ row }) =>
             row.original.has_id_document ? (
-               <a href={route('users.id.view', { id: row.original.id })} target="_blank" rel="noreferrer" className="text-primary text-sm hover:underline">
+               <a
+                  href={route('users.id.view', { id: row.original.id })}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-primary text-sm hover:underline"
+               >
                   {dashboard.view_id ?? 'View ID'}
                </a>
             ) : (

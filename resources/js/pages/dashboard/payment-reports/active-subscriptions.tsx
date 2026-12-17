@@ -1,9 +1,11 @@
+import { stickyDataRowClass, stickyTableClass } from '@/components/table/sticky-name-column';
 import TableFilter from '@/components/table/table-filter';
 import TableFooter from '@/components/table/table-footer';
-import TableHeader from '@/components/table/table-header';
+import TableHeader, { columnCellClassName } from '@/components/table/table-header';
 import { Card } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import DashboardLayout from '@/layouts/dashboard/layout';
+import { cn } from '@/lib/utils';
 import { SharedData } from '@/types/global';
 import { flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table';
 import { ReactNode } from 'react';
@@ -38,45 +40,47 @@ const ActiveSubscriptions = ({ subscriptions, courses, subscriptionSummary = [],
       <div className="space-y-6">
          <SubscriptionStatusChart rows={subscriptionSummary} />
          <Card>
-         <TableFilter
-            data={subscriptions}
-            title="Active subscriptions"
-            globalSearch={true}
-            tablePageSizes={[10, 15, 20, 25, 50]}
-            routeName="payment-reports.active-subscriptions.index"
-            exportPath="payment-reports.active-subscriptions.export"
-            component={<ActiveSubscriptionFilters courses={courses} />}
-         />
+            <TableFilter
+               data={subscriptions}
+               title="Active subscriptions"
+               globalSearch={true}
+               tablePageSizes={[10, 15, 20, 25, 50]}
+               routeName="payment-reports.active-subscriptions.index"
+               exportPath="payment-reports.active-subscriptions.export"
+               component={<ActiveSubscriptionFilters courses={courses} />}
+            />
 
-         <p className="text-muted-foreground border-border border-b px-6 pb-4 text-sm">
-            Students in a paid Stripe period right now. This list is read from Stripe and does not change enrollments or payments.
-         </p>
+            <p className="text-muted-foreground border-border border-b px-6 pb-4 text-sm">
+               Students in a paid Stripe period right now. This list is read from Stripe and does not change enrollments or payments.
+            </p>
 
-         {error ? <p className="text-destructive px-6 py-4 text-sm">{error}</p> : null}
+            {error ? <p className="text-destructive px-6 py-4 text-sm">{error}</p> : null}
 
-         <Table className="border-border border-y">
-            <TableHeader table={table} />
+            <Table className={cn('border-border border-y', stickyTableClass)}>
+               <TableHeader table={table} />
 
-            <TableBody>
-               {table.getRowModel().rows?.length ? (
-                  table.getRowModel().rows.map((row) => (
-                     <TableRow key={row.id}>
-                        {row.getVisibleCells().map((cell) => (
-                           <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
-                        ))}
+               <TableBody>
+                  {table.getRowModel().rows?.length ? (
+                     table.getRowModel().rows.map((row) => (
+                        <TableRow key={row.id} className={stickyDataRowClass}>
+                           {row.getVisibleCells().map((cell) => (
+                              <TableCell key={cell.id} className={columnCellClassName(cell.column.columnDef.meta)}>
+                                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                              </TableCell>
+                           ))}
+                        </TableRow>
+                     ))
+                  ) : (
+                     <TableRow>
+                        <TableCell colSpan={6} className="h-24 text-center">
+                           {dashboard.no_results}
+                        </TableCell>
                      </TableRow>
-                  ))
-               ) : (
-                  <TableRow>
-                     <TableCell colSpan={6} className="h-24 text-center">
-                        {dashboard.no_results}
-                     </TableCell>
-                  </TableRow>
-               )}
-            </TableBody>
-         </Table>
+                  )}
+               </TableBody>
+            </Table>
 
-         <TableFooter className="mt-1 p-5 sm:p-7" routeName="payment-reports.active-subscriptions.index" paginationInfo={subscriptions} />
+            <TableFooter className="mt-1 p-5 sm:p-7" routeName="payment-reports.active-subscriptions.index" paginationInfo={subscriptions} />
          </Card>
       </div>
    );

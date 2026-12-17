@@ -1,3 +1,4 @@
+import { stickyDataRowClass, stickyNameCell, stickyNameHead, stickyTableClass } from '@/components/table/sticky-name-column';
 import TableFooter from '@/components/table/table-footer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -6,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import DashboardLayout from '@/layouts/dashboard/layout';
+import { cn } from '@/lib/utils';
 import { SharedData } from '@/types/global';
 import { Link, router } from '@inertiajs/react';
 import { FormEvent, ReactNode, useState } from 'react';
@@ -112,10 +114,7 @@ const Attempts = ({ course, plan, plans = [], attempts, filters }: Props) => {
                   placeholder="Search student name or email"
                />
                {isCourseWide && plans.length > 0 && (
-                  <Select
-                     value={filters.plan_id || 'all'}
-                     onValueChange={(value) => applyFilters({ plan_id: value === 'all' ? '' : value })}
-                  >
+                  <Select value={filters.plan_id || 'all'} onValueChange={(value) => applyFilters({ plan_id: value === 'all' ? '' : value })}>
                      <SelectTrigger className="w-[240px]">
                         <SelectValue placeholder="All plans" />
                      </SelectTrigger>
@@ -134,10 +133,10 @@ const Attempts = ({ course, plan, plans = [], attempts, filters }: Props) => {
                </Button>
             </form>
 
-            <Table className="border-border min-w-3xl border-y">
+            <Table className={cn('border-border min-w-3xl border-y', stickyTableClass)}>
                <TableHeader>
-                  <TableRow>
-                     <TableHead>Student</TableHead>
+                  <TableRow className="border-b-0">
+                     <TableHead className={stickyNameHead}>Student</TableHead>
                      {isCourseWide ? <TableHead>Plan</TableHead> : null}
                      <TableHead>Attempt</TableHead>
                      <TableHead>Submitted</TableHead>
@@ -153,17 +152,15 @@ const Attempts = ({ course, plan, plans = [], attempts, filters }: Props) => {
                         const planId = plan?.id ?? attempt.plan?.id;
 
                         return (
-                           <TableRow key={attempt.id}>
-                              <TableCell>
-                                 <p className="font-medium">{attempt.user?.name ?? 'Unknown'}</p>
-                                 <p className="text-muted-foreground text-xs">{attempt.user?.email}</p>
+                           <TableRow key={attempt.id} className={stickyDataRowClass}>
+                              <TableCell className={stickyNameCell}>
+                                 <p className="font-medium break-words">{attempt.user?.name ?? 'Unknown'}</p>
+                                 <p className="text-muted-foreground text-xs break-all">{attempt.user?.email}</p>
                               </TableCell>
                               {isCourseWide ? (
                                  <TableCell>
                                     <p className="font-medium">{attempt.plan?.title ?? '—'}</p>
-                                    {attempt.plan?.group_name ? (
-                                       <p className="text-muted-foreground text-xs">{attempt.plan.group_name}</p>
-                                    ) : null}
+                                    {attempt.plan?.group_name ? <p className="text-muted-foreground text-xs">{attempt.plan.group_name}</p> : null}
                                  </TableCell>
                               ) : null}
                               <TableCell>#{attempt.attempt_number}</TableCell>
@@ -210,7 +207,7 @@ const Attempts = ({ course, plan, plans = [], attempts, filters }: Props) => {
                         );
                      })
                   ) : (
-                     <TableRow>
+                     <TableRow className="border-b-0">
                         <TableCell colSpan={isCourseWide ? 8 : 7} className="text-muted-foreground h-24 text-center">
                            {isCourseWide ? 'No student attempts yet for this course.' : 'No student attempts yet for this plan.'}
                         </TableCell>
