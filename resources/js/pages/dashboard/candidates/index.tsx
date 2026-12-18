@@ -1,9 +1,11 @@
+import { stickyDataRowClass, stickyTableClass } from '@/components/table/sticky-name-column';
 import TableFilter from '@/components/table/table-filter';
 import TableFooter from '@/components/table/table-footer';
-import TableHeader from '@/components/table/table-header';
+import TableHeader, { columnCellClassName } from '@/components/table/table-header';
 import { Card } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import DashboardLayout from '@/layouts/dashboard/layout';
+import { cn } from '@/lib/utils';
 import { SharedData } from '@/types/global';
 import { SortingState, flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table';
 import { ReactNode, useState } from 'react';
@@ -51,18 +53,17 @@ const CandidatesIndex = (props: Props) => {
          />
 
          <p className="text-muted-foreground border-border border-b px-6 pb-4 text-sm">
-            {dashboard.candidate_pipeline_description ??
-               'Track external learners with paid enrollments, scores, completion, and hiring status.'}
+            {dashboard.candidate_pipeline_description ?? 'Track external learners with paid enrollments, scores, completion, and hiring status.'}
          </p>
 
-         <Table className="border-border border-y">
+         <Table className={cn('border-border border-y', stickyTableClass)}>
             <TableHeader table={table} tableHeadClass="px-6" />
 
             <TableBody>
                {table.getRowModel().rows.map((row) => (
-                  <TableRow key={row.id} data-state={row.getIsSelected() && 'selected'}>
+                  <TableRow key={row.id} className={stickyDataRowClass} data-state={row.getIsSelected() && 'selected'}>
                      {row.getVisibleCells().map((cell) => (
-                        <TableCell key={cell.id} className="px-6">
+                        <TableCell key={cell.id} className={cn('px-6', columnCellClassName(cell.column.columnDef.meta))}>
                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </TableCell>
                      ))}

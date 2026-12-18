@@ -1,10 +1,11 @@
+import { stickyNameCell, stickyNameHead } from '@/components/table/sticky-name-column';
 import { Button } from '@/components/ui/button';
-import { ColumnDef } from '@tanstack/react-table';
 import { Link } from '@inertiajs/react';
+import { ColumnDef } from '@tanstack/react-table';
 import { format } from 'date-fns';
 import { Edit } from 'lucide-react';
-import RefundStatusBadge from './refund-status-badge';
 import ProcessRefundButton from './process-refund-button';
+import RefundStatusBadge from './refund-status-badge';
 import RefundUpdateModal from './refund-update-modal';
 
 interface StatusOption {
@@ -23,13 +24,14 @@ const TableColumns = (statuses: StatusOption[], dashboard: Record<string, string
          accessorKey: 'user.name',
          header: dashboard.customer ?? 'Customer',
          cell: ({ row }) => (
-            <div>
-               <Link href={route('payment-refunds.user', { user: row.original.user_id })} className="font-medium hover:underline">
+            <div className="min-w-0">
+               <Link href={route('payment-refunds.user', { user: row.original.user_id })} className="font-medium break-words hover:underline">
                   {row.original.user.name}
                </Link>
-               <div className="text-muted-foreground text-xs">{row.original.user.email}</div>
+               <div className="text-muted-foreground text-xs break-all">{row.original.user.email}</div>
             </div>
          ),
+         meta: { headClassName: stickyNameHead, cellClassName: stickyNameCell },
       },
       {
          accessorKey: 'purchase.title',

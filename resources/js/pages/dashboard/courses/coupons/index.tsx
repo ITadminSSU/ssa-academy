@@ -1,6 +1,7 @@
+import { stickyDataRowClass, stickyTableClass } from '@/components/table/sticky-name-column';
 import TableFilter from '@/components/table/table-filter';
 import TableFooter from '@/components/table/table-footer';
-import TableHeader from '@/components/table/table-header';
+import TableHeader, { columnCellClassName } from '@/components/table/table-header';
 import {
    AlertDialog,
    AlertDialogAction,
@@ -15,8 +16,17 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import DashboardLayout from '@/layouts/dashboard/layout';
+import { cn } from '@/lib/utils';
 import { Head, router } from '@inertiajs/react';
-import { RowSelectionState, SortingState, flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table';
+import {
+   RowSelectionState,
+   SortingState,
+   flexRender,
+   getCoreRowModel,
+   getFilteredRowModel,
+   getSortedRowModel,
+   useReactTable,
+} from '@tanstack/react-table';
 import { Plus, Trash2, Upload } from 'lucide-react';
 import * as React from 'react';
 import CouponForm from './coupon-form';
@@ -63,17 +73,19 @@ const CouponsIndex = ({ coupons, courses, couponLabels, couponReport, reportFilt
             onSuccess: () => setDeleteTarget(null),
          });
       } else if (deleteTarget.type === 'bulk') {
-         const selectedIds = table
-            .getSelectedRowModel()
-            .rows.map((row) => row.original.id);
+         const selectedIds = table.getSelectedRowModel().rows.map((row) => row.original.id);
 
-         router.post(route('course-coupons.bulk-destroy'), { ids: selectedIds }, {
-            preserveScroll: true,
-            onSuccess: () => {
-               setRowSelection({});
-               setDeleteTarget(null);
+         router.post(
+            route('course-coupons.bulk-destroy'),
+            { ids: selectedIds },
+            {
+               preserveScroll: true,
+               onSuccess: () => {
+                  setRowSelection({});
+                  setDeleteTarget(null);
+               },
             },
-         });
+         );
       }
    };
 
@@ -84,8 +96,8 @@ const CouponsIndex = ({ coupons, courses, couponLabels, couponReport, reportFilt
          <div className="space-y-6">
             <div className="flex items-center justify-between">
                <div>
-                  <h1 className="text-3xl font-bold text-foreground">Course Coupons</h1>
-                  <p className="mt-1 text-sm text-muted-foreground">Manage discount coupons for your Courses</p>
+                  <h1 className="text-foreground text-3xl font-bold">Course Coupons</h1>
+                  <p className="text-muted-foreground mt-1 text-sm">Manage discount coupons for your Courses</p>
                </div>
                <div className="flex items-center gap-2">
                   <CouponImportForm
@@ -125,12 +137,8 @@ const CouponsIndex = ({ coupons, courses, couponLabels, couponReport, reportFilt
                   />
                   {selectedCount > 0 && (
                      <div className="flex items-center gap-2 pr-5">
-                        <span className="text-sm text-muted-foreground">{selectedCount} selected</span>
-                        <Button
-                           variant="destructive"
-                           size="sm"
-                           onClick={() => setDeleteTarget({ type: 'bulk' })}
-                        >
+                        <span className="text-muted-foreground text-sm">{selectedCount} selected</span>
+                        <Button variant="destructive" size="sm" onClick={() => setDeleteTarget({ type: 'bulk' })}>
                            <Trash2 className="mr-1 h-4 w-4" />
                            Delete Selected
                         </Button>
@@ -138,15 +146,17 @@ const CouponsIndex = ({ coupons, courses, couponLabels, couponReport, reportFilt
                   )}
                </div>
 
-               <Table className="border-border border-y">
+               <Table className={cn('border-border border-y', stickyTableClass)}>
                   <TableHeader table={table} />
 
                   <TableBody>
                      {table.getRowModel().rows?.length ? (
                         table.getRowModel().rows.map((row) => (
-                           <TableRow key={row.id} data-state={row.getIsSelected() && 'selected'}>
+                           <TableRow key={row.id} className={stickyDataRowClass} data-state={row.getIsSelected() && 'selected'}>
                               {row.getVisibleCells().map((cell) => (
-                                 <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
+                                 <TableCell key={cell.id} className={columnCellClassName(cell.column.columnDef.meta)}>
+                                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                 </TableCell>
                               ))}
                            </TableRow>
                         ))

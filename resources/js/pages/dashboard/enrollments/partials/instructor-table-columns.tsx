@@ -1,8 +1,18 @@
 import StudentTagPills from '@/components/student-tag-pills';
+import {
+   stickyLeadCell,
+   stickyLeadHead,
+   stickyNameAfterOneCell,
+   stickyNameAfterOneHead,
+   stickyNameAfterTwoCell,
+   stickyNameAfterTwoHead,
+   stickySecondLeadCell,
+   stickySecondLeadHead,
+} from '@/components/table/sticky-name-column';
 import { ColumnDef } from '@tanstack/react-table';
 import { enrollmentBillingColumns } from './enrollment-billing-columns';
-import { referredByColumn } from './referred-by-column';
 import { EnrollmentListControls, EnrollmentSelectCell, EnrollmentSelectHeader, EnrollmentSortHeader } from './enrollment-list-controls';
+import { referredByColumn } from './referred-by-column';
 
 const InstructorTableColumn = (
    enrollmentType: 'course' | 'exam',
@@ -10,6 +20,8 @@ const InstructorTableColumn = (
    controls?: EnrollmentListControls,
 ): ColumnDef<CourseEnrollment | ExamEnrollment>[] => {
    const { table } = translate;
+   const freezeStudent = enrollmentType === 'course';
+   const hasSelection = Boolean(controls?.selection);
 
    return [
       ...(controls?.selection
@@ -18,13 +30,20 @@ const InstructorTableColumn = (
                  id: 'select',
                  header: () => <EnrollmentSelectHeader selection={controls.selection!} />,
                  cell: ({ row }) => <EnrollmentSelectCell selection={controls.selection!} id={row.original.id} />,
+                 meta: freezeStudent ? { headClassName: stickyLeadHead, cellClassName: stickyLeadCell } : undefined,
               } satisfies ColumnDef<CourseEnrollment | ExamEnrollment>,
            ]
          : []),
       {
          id: 'index',
-         header: () => <div className="pl-4">#</div>,
-         cell: ({ row }) => <div className="w-4 pl-4 text-center font-medium">{row.index + 1}</div>,
+         header: () => <div className={freezeStudent ? 'text-center' : 'pl-4'}>#</div>,
+         cell: ({ row }) => <div className={freezeStudent ? 'text-center font-medium' : 'w-4 pl-4 text-center font-medium'}>{row.index + 1}</div>,
+         meta: freezeStudent
+            ? {
+                 headClassName: hasSelection ? stickySecondLeadHead : stickyLeadHead,
+                 cellClassName: hasSelection ? stickySecondLeadCell : stickyLeadCell,
+              }
+            : undefined,
       },
       {
          id: 'name',
@@ -33,7 +52,13 @@ const InstructorTableColumn = (
             const user = row.original.user;
             return (
                <div className="flex items-center gap-3">
-                  <div className="bg-muted h-12 w-12 overflow-hidden rounded-full">
+                  <div
+                     className={
+                        freezeStudent
+                           ? 'bg-muted h-8 w-8 shrink-0 overflow-hidden rounded-full md:h-12 md:w-12'
+                           : 'bg-muted h-12 w-12 overflow-hidden rounded-full'
+                     }
+                  >
                      {user.photo ? (
                         <img src={user.photo} alt={user.name} className="h-full w-full object-cover" />
                      ) : (
@@ -42,13 +67,19 @@ const InstructorTableColumn = (
                         </div>
                      )}
                   </div>
-                  <div>
-                     <p className="font-medium">{user.name}</p>
-                     <p className="text-muted-foreground text-sm">{user.email}</p>
+                  <div className={freezeStudent ? 'min-w-0' : undefined}>
+                     <p className={freezeStudent ? 'font-medium break-words' : 'font-medium'}>{user.name}</p>
+                     <p className={freezeStudent ? 'text-muted-foreground text-sm break-all' : 'text-muted-foreground text-sm'}>{user.email}</p>
                   </div>
                </div>
             );
          },
+         meta: freezeStudent
+            ? {
+                 headClassName: hasSelection ? stickyNameAfterTwoHead : stickyNameAfterOneHead,
+                 cellClassName: hasSelection ? stickyNameAfterTwoCell : stickyNameAfterOneCell,
+              }
+            : undefined,
       },
       ...(enrollmentType === 'course' ? [referredByColumn()] : []),
       {

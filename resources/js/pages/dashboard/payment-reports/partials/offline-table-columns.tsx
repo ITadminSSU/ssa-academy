@@ -1,3 +1,4 @@
+import { stickyNameCell, stickyNameHead } from '@/components/table/sticky-name-column';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ColumnDef } from '@tanstack/react-table';
@@ -15,11 +16,12 @@ const TableColumn = (onVerifyClick: (payment: PaymentHistory) => void): ColumnDe
          accessorKey: 'user.name',
          header: 'Customer',
          cell: ({ row }) => (
-            <div>
-               <div className="font-medium">{row.original.user.name}</div>
-               <div className="text-muted-foreground text-xs">{row.original.user.email}</div>
+            <div className="min-w-0">
+               <div className="font-medium break-words">{row.original.user.name}</div>
+               <div className="text-muted-foreground text-xs break-all">{row.original.user.email}</div>
             </div>
          ),
+         meta: { headClassName: stickyNameHead, cellClassName: stickyNameCell },
       },
       {
          accessorKey: 'purchase.title',
