@@ -6,6 +6,8 @@ use App\Models\Course\Course;
 use App\Models\Course\UsExperiencePlan;
 use App\Models\User;
 use App\Support\S3CompatibleStorage;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Modules\Exam\Services\QuantityTakeoffXlsxParser;
 
@@ -82,19 +84,22 @@ class UsExperiencePlanService
 
     public function create(Course $course, array $data): UsExperiencePlan
     {
-        $maxSort = (int) UsExperiencePlan::query()->where('course_id', $course->id)->max('sort_order');
+        return DB::transaction(function () use ($course, $data) {
+            $this->normalizeCoursePlans((int) $course->id);
+            $nextSort = (int) UsExperiencePlan::query()->where('course_id', $course->id)->max('sort_order') + 1;
 
-        return UsExperiencePlan::query()->create([
-            'course_id' => $course->id,
-            'group_name' => $data['group_name'],
-            'group_description' => $data['group_description'] ?? null,
-            'title' => $data['title'],
-            'sort_order' => $maxSort + 1,
-            'pass_mark' => $data['pass_mark'] ?? config('us_experience.default_pass_mark', 85),
-            'max_attempts' => $data['max_attempts'] ?? config('us_experience.default_max_attempts', 10),
-            'published' => (bool) ($data['published'] ?? false),
-            'show_variance' => array_key_exists('show_variance', $data) ? (bool) $data['show_variance'] : true,
-        ]);
+            return UsExperiencePlan::query()->create([
+                'course_id' => $course->id,
+                'group_name' => $data['group_name'],
+                'group_description' => $data['group_description'] ?? null,
+                'title' => $data['title'],
+                'sort_order' => $nextSort,
+                'pass_mark' => $data['pass_mark'] ?? config('us_experience.default_pass_mark', 85),
+                'max_attempts' => $data['max_attempts'] ?? config('us_experience.default_max_attempts', 10),
+                'published' => (bool) ($data['published'] ?? false),
+                'show_variance' => array_key_exists('show_variance', $data) ? (bool) $data['show_variance'] : true,
+            ]);
+        });
     }
 
     public function update(UsExperiencePlan $plan, array $data): UsExperiencePlan
@@ -114,34 +119,92 @@ class UsExperiencePlanService
 
     public function delete(UsExperiencePlan $plan): void
     {
-        $plan->delete();
+        DB::transaction(function () use ($plan) {
+            $courseId = (int) $plan->course_id;
+            $this->lockedCoursePlans($courseId);
+            $plan->delete();
+            $this->normalizeCoursePlans($courseId);
+        });
     }
 
     public function move(UsExperiencePlan $plan, string $direction): void
     {
-        $siblings = UsExperiencePlan::query()
-            ->where('course_id', $plan->course_id)
+        DB::transaction(function () use ($plan, $direction) {
+            $siblings = $this->lockedCoursePlans((int) $plan->course_id);
+            $this->persistSequentialSort($siblings);
+
+            $siblings = $this->lockedCoursePlans((int) $plan->course_id);
+            $index = $siblings->search(fn (UsExperiencePlan $item) => (int) $item->id === (int) $plan->id);
+
+            if ($index === false) {
+                return;
+            }
+
+            $swapWith = $direction === 'up' ? $index - 1 : $index + 1;
+
+            if (! isset($siblings[$swapWith])) {
+                return;
+            }
+
+            $ordered = $siblings->all();
+            $moving = $ordered[$index];
+            $ordered[$index] = $ordered[$swapWith];
+            $ordered[$swapWith] = $moving;
+
+            $this->persistSequentialSort($ordered);
+        });
+    }
+
+    /**
+     * Rewrite every plan on a course to unique sort_order values 1..n,
+     * keeping the current visible order (sort_order, then id).
+     */
+    public function normalizeCoursePlans(int $courseId): void
+    {
+        $this->persistSequentialSort($this->lockedCoursePlans($courseId));
+    }
+
+    public function repairAllCoursePlanOrders(): void
+    {
+        $courseIds = UsExperiencePlan::query()
+            ->distinct()
+            ->orderBy('course_id')
+            ->pluck('course_id');
+
+        foreach ($courseIds as $courseId) {
+            DB::transaction(fn () => $this->normalizeCoursePlans((int) $courseId));
+        }
+    }
+
+    /**
+     * @return Collection<int, UsExperiencePlan>
+     */
+    private function lockedCoursePlans(int $courseId): Collection
+    {
+        return UsExperiencePlan::query()
+            ->where('course_id', $courseId)
             ->orderBy('sort_order')
             ->orderBy('id')
+            ->lockForUpdate()
             ->get()
             ->values();
+    }
 
-        $index = $siblings->search(fn (UsExperiencePlan $item) => (int) $item->id === (int) $plan->id);
+    /**
+     * @param  iterable<int, UsExperiencePlan>  $plans
+     */
+    private function persistSequentialSort(iterable $plans): void
+    {
+        $position = 1;
 
-        if ($index === false) {
-            return;
+        foreach ($plans as $plan) {
+            if ((int) $plan->sort_order !== $position) {
+                $plan->sort_order = $position;
+                $plan->save();
+            }
+
+            $position++;
         }
-
-        $swapWith = $direction === 'up' ? $index - 1 : $index + 1;
-
-        if (! isset($siblings[$swapWith])) {
-            return;
-        }
-
-        $other = $siblings[$swapWith];
-        $currentSort = $plan->sort_order;
-        $plan->update(['sort_order' => $other->sort_order]);
-        $other->update(['sort_order' => $currentSort]);
     }
 
     public function addDrawing(UsExperiencePlan $plan, string $fileUrl, string $fileName): UsExperiencePlan

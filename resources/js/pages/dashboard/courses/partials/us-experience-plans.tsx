@@ -52,7 +52,7 @@ const UsExperiencePlans = () => {
          <Table className="border-border min-w-3xl border-y">
             <TableHeader>
                <TableRow>
-                  <TableHead className="w-24">Order</TableHead>
+                  <TableHead className="w-32">Order</TableHead>
                   <TableHead>Group</TableHead>
                   <TableHead>Plan</TableHead>
                   <TableHead>Pass / attempts</TableHead>
@@ -66,7 +66,15 @@ const UsExperiencePlans = () => {
                      <TableRow key={plan.id}>
                         <TableCell>
                            <div className="flex items-center gap-1">
-                              <Button type="button" size="icon" variant="ghost" disabled={index === 0} onClick={() => move(plan, 'up')}>
+                              <span className="text-muted-foreground w-6 text-center text-xs font-semibold tabular-nums">{index + 1}</span>
+                              <Button
+                                 type="button"
+                                 size="icon"
+                                 variant="ghost"
+                                 disabled={index === 0}
+                                 aria-label={`Move ${plan.title} up`}
+                                 onClick={() => move(plan, 'up')}
+                              >
                                  <ArrowUp className="h-4 w-4" />
                               </Button>
                               <Button
@@ -74,6 +82,7 @@ const UsExperiencePlans = () => {
                                  size="icon"
                                  variant="ghost"
                                  disabled={index === plans.length - 1}
+                                 aria-label={`Move ${plan.title} down`}
                                  onClick={() => move(plan, 'down')}
                               >
                                  <ArrowDown className="h-4 w-4" />
