@@ -12,6 +12,7 @@ import { useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { Renderer } from 'richtor';
 import 'richtor/styles';
+import QuizAnswerReview from '@/components/quiz-answer-review';
 import LessonControl from './lesson-control';
 import TakeoffQuizViewer from './takeoff-quiz-viewer';
 
@@ -31,6 +32,7 @@ const QuizViewer = ({ quiz }: QuizViewerProps) => {
 
    const [finished, setFinished] = useState(false);
    const [currentTab, setCurrentTab] = useState('summary');
+   const [reviewing, setReviewing] = useState(false);
    const submissions = quiz.quiz_submissions ?? [];
    const questions = quiz.quiz_questions ?? [];
 
@@ -48,6 +50,7 @@ const QuizViewer = ({ quiz }: QuizViewerProps) => {
          onSuccess: () => {
             reset();
             setFinished(false);
+            setReviewing(false);
             setCurrentTab('summary');
          },
       });
@@ -173,6 +176,16 @@ const QuizViewer = ({ quiz }: QuizViewerProps) => {
 
          <Separator />
 
+         {reviewing && submissions[0] ? (
+            <div className="space-y-4 p-6">
+               <QuizAnswerReview quiz={quiz} />
+               <div className="flex justify-center">
+                  <Button type="button" variant="outline" onClick={() => setReviewing(false)}>
+                     Back to summary
+                  </Button>
+               </div>
+            </div>
+         ) : (
          <form onSubmit={handleSubmit}>
             <Tabs value={currentTab} onValueChange={setCurrentTab} className="w-full p-6">
                <TabsContent value="summary">
@@ -227,7 +240,12 @@ const QuizViewer = ({ quiz }: QuizViewerProps) => {
                      </div>
                   </div>
 
-                  <div className="flex justify-center p-6">
+                  <div className="flex flex-col items-center justify-center gap-3 p-6">
+                     {submissions[0] && questions.length > 0 && (
+                        <Button type="button" variant="outline" size="lg" onClick={() => setReviewing(true)}>
+                           Review answers
+                        </Button>
+                     )}
                      {!canMarkProgress ? (
                         <p className="text-muted-foreground text-sm">This quiz is read-only while your subscription is inactive.</p>
                      ) : questions.length === 0 ? (
@@ -308,6 +326,7 @@ const QuizViewer = ({ quiz }: QuizViewerProps) => {
                })}
             </Tabs>
          </form>
+         )}
       </Card>
    );
 };
