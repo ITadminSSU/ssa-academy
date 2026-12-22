@@ -1,10 +1,11 @@
 <?php
 
 use App\Http\Controllers\CertificateVerificationController;
-use App\Http\Controllers\DrywallEstimatingController;
-use App\Http\Controllers\EvtLandingController;
 use App\Http\Controllers\Course\CourseController;
 use App\Http\Controllers\Course\CourseLaunchNotificationController;
+use App\Http\Controllers\Course\CourseStudentProgressController;
+use App\Http\Controllers\DrywallEstimatingController;
+use App\Http\Controllers\EvtLandingController;
 use App\Http\Controllers\FraudTrainingTiplineController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InstructorController;
@@ -64,6 +65,13 @@ Route::controller(CourseController::class)->group(function () {
 
 Route::post('courses/{course}/launch-notifications', [CourseLaunchNotificationController::class, 'store'])
     ->name('course.launch-notifications.store');
+
+Route::middleware(['auth', 'verified', 'twoFactor', 'legalAgreement'])->group(function () {
+    Route::get('dashboard/trainer/student-progress/{course}/export', [CourseStudentProgressController::class, 'export'])
+        ->name('student-progress.export');
+    Route::get('dashboard/admin/student-progress/{course}/export', [CourseStudentProgressController::class, 'export'])
+        ->name('admin.student-progress.export');
+});
 
 Route::get('instructors/{instructor}', [InstructorController::class, 'show'])->name('instructors.show');
 Route::resource('subscribes', SubscribeController::class)->only(['index', 'store']);

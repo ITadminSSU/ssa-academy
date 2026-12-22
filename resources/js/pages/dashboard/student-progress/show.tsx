@@ -6,6 +6,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+   DropdownMenu,
+   DropdownMenuContent,
+   DropdownMenuItem,
+   DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -13,7 +19,7 @@ import DashboardLayout from '@/layouts/dashboard/layout';
 import { getQueryParams } from '@/lib/route';
 import { SharedData } from '@/types/global';
 import { Link, router, usePage } from '@inertiajs/react';
-import { ChevronDown, ChevronLeft } from 'lucide-react';
+import { ChevronDown, ChevronLeft, Download } from 'lucide-react';
 import { ReactNode, useState } from 'react';
 import { ActivityTagBadge, RosterEditors } from './partials/roster-editors';
 
@@ -531,9 +537,18 @@ const Show = ({
    const isAdmin = auth.user?.role === 'admin';
    const progressIndexRoute = isAdmin ? 'admin.student-progress.index' : 'student-progress.index';
    const progressShowRoute = isAdmin ? 'admin.student-progress.show' : 'student-progress.show';
+   const progressExportRoute = isAdmin ? 'admin.student-progress.export' : 'student-progress.export';
    const updateRoute = isAdmin ? 'admin.student-progress.roster.update' : 'student-progress.roster.update';
    const urlParams = getQueryParams(page.url);
    const rosterSort = sort_by === 'name' || sort_by === 'us_experience' ? sort_by : 'completion';
+
+   const exportRoster = (format: 'csv' | 'xlsx') => {
+      const params: Record<string, string> = { ...urlParams };
+      delete params.page;
+      delete params.per_page;
+      params.format = format;
+      window.location.href = route(progressExportRoute, { course: course.id, ...params });
+   };
 
    const visitRoster = (changes: Record<string, string | undefined>) => {
       const params: Record<string, string> = { ...urlParams };
@@ -555,7 +570,7 @@ const Show = ({
    };
 
    return (
-      <div className="space-y-6">
+      <div className="min-w-0 max-w-full space-y-6">
          <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
                <Button asChild variant="ghost" size="sm" className="mb-2 -ml-2">
@@ -593,19 +608,33 @@ const Show = ({
             </Card>
          </div>
 
-         <Card>
+         <Card className="min-w-0 max-w-full overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b p-5 sm:p-7">
-               <TableFilter
-                  data={enrollments}
-                  title={dashboard.enrollment_list ?? 'Enrollment List'}
-                  globalSearch={true}
-                  tablePageSizes={[10, 15, 20, 25]}
-                  routeName={progressShowRoute}
-                  routeParams={{ course: course.id }}
-                  className="border-0 p-0"
-               />
-
                <div className="flex flex-wrap items-center gap-2">
+                  <TableFilter
+                     data={enrollments}
+                     title={dashboard.enrollment_list ?? 'Enrollment List'}
+                     globalSearch={true}
+                     tablePageSizes={[10, 15, 20, 25]}
+                     routeName={progressShowRoute}
+                     routeParams={{ course: course.id }}
+                     className="border-0 p-0"
+                  />
+                  <DropdownMenu>
+                     <DropdownMenuTrigger asChild>
+                        <Button type="button" variant="outline" size="sm">
+                           <Download className="h-4 w-4" />
+                           Export
+                        </Button>
+                     </DropdownMenuTrigger>
+                     <DropdownMenuContent align="start">
+                        <DropdownMenuItem onClick={() => exportRoster('csv')}>CSV</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => exportRoster('xlsx')}>Excel</DropdownMenuItem>
+                     </DropdownMenuContent>
+                  </DropdownMenu>
+               </div>
+
+               <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
                   <Select value={filters.student_label || 'all'} onValueChange={(value) => visitRoster({ student_label: value })}>
                      <SelectTrigger className="w-[180px]">
                         <SelectValue placeholder={dashboard.filter_student_tag ?? 'Student tag'} />
@@ -659,6 +688,7 @@ const Show = ({
                </div>
             </div>
 
+            <div className="overflow-x-auto">
             <Table className="[&_td]:border-border [&_th]:border-border min-w-[1280px] border-separate border-spacing-0 [&_td]:border-b [&_th]:border-b">
                <TableHeader>
                   <TableRow className="border-b-0">
@@ -701,6 +731,7 @@ const Show = ({
                   )}
                </TableBody>
             </Table>
+            </div>
 
             <TableFooter className="p-5 sm:p-7" routeName={progressShowRoute} routeParams={{ course: course.id }} paginationInfo={enrollments} />
          </Card>
