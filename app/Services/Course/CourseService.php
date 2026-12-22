@@ -365,9 +365,7 @@ class CourseService extends MediaService
                      'quiz_questions' => function ($questions) use ($user) {
                         $questions->with(['answers' => function ($answers) use ($user) {
                            $answers->when($user, function ($query) use ($user) {
-                              $query->where('user_id', $user->id)
-                                 ->latest()
-                                 ->limit(1);
+                              $query->where('user_id', $user->id);
                            });
                         }]);
                      },

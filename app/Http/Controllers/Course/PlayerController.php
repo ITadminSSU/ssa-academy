@@ -16,12 +16,12 @@ use App\Services\Course\CourseSectionService;
 use App\Services\Course\CourseService;
 use App\Services\Course\LessonWatchProgressService;
 use App\Services\Course\ProtectedMediaService;
-use App\Services\Course\QuizTakeoffService;
 use App\Services\Course\VideoPlaybackTokenService;
 use App\Services\LegalAgreementService;
 use App\Services\LiveClass\ZoomLiveService;
 use App\Services\Payment\SubscriptionAccessService;
 use App\Support\CurriculumSequence;
+use App\Support\QuizAnswerReview;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -42,7 +42,6 @@ class PlayerController extends Controller
         protected SubscriptionAccessService $subscriptionAccess,
         protected LegalAgreementService $legalAgreement,
         protected VideoPlaybackTokenService $playbackTokens,
-        protected QuizTakeoffService $quizTakeoff,
     ) {}
 
     public function index(Request $request)
@@ -211,9 +210,11 @@ class PlayerController extends Controller
                     ->with('error', 'Lesson not found.');
             }
 
+            $answerReview = app(QuizAnswerReview::class);
+            $answerReview->prepareCourseForStudent($course, $user);
+
             if ($type === 'quiz' && $watching instanceof \App\Models\Course\SectionQuiz) {
-                $this->quizTakeoff->sanitizeQuizForPlayer($watching);
-                $this->quizTakeoff->sanitizeCourseForPlayer($course);
+                $answerReview->prepareQuizForStudent($watching, $user);
             }
 
             if ($type === 'lesson' && $watching instanceof SectionLesson) {

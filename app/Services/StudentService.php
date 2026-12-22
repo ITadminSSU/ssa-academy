@@ -642,11 +642,9 @@ class StudentService extends MediaService
          ])
          ->whereHas('section_quizzes')
          ->get()
-         ->each(function (CourseSection $section) {
+         ->each(function (CourseSection $section) use ($user) {
             foreach ($section->section_quizzes as $quiz) {
-               foreach ($quiz->quiz_questions as $question) {
-                  $question->hideTakeoffAnswerKey();
-               }
+               app(\App\Support\QuizAnswerReview::class)->prepareQuizForStudent($quiz, $user);
             }
          });
    }

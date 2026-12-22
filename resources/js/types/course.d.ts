@@ -273,6 +273,7 @@ interface SectionQuiz extends TableCommon {
    course_id: number;
    quiz_questions: QuizQuestion[];
    quiz_submissions: QuizSubmission[];
+   reveal_correct_answers?: boolean;
    course_section_id: number;
    section_lesson_id: number;
 }
