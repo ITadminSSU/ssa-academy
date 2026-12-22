@@ -32,7 +32,11 @@ class CourseEnrollmentService extends MediaService
 
    function getEnrollmentByCourseId(int $courseId, int $userId): ?CourseEnrollment
    {
-      return CourseEnrollment::where('course_id', $courseId)->where('user_id', $userId)->first();
+      return CourseEnrollment::where('course_id', $courseId)
+         ->where('user_id', $userId)
+         ->orderByRaw("CASE WHEN access_status = 'active' OR access_status IS NULL OR access_status = '' THEN 0 ELSE 1 END")
+         ->orderBy('id')
+         ->first();
    }
 
    /**
@@ -492,7 +496,9 @@ class CourseEnrollmentService extends MediaService
 
    function createCourseEnroll(array $data, bool $allowBeforeLaunch = false, bool $sendWelcome = true): CourseEnrollment
    {
-      $enrollment = DB::transaction(function () use ($data, $allowBeforeLaunch) {
+      $created = false;
+
+      $enrollment = DB::transaction(function () use ($data, $allowBeforeLaunch, &$created) {
          $courseId = $data['course_id'];
          $course = Course::findOrFail($data['course_id']);
 
@@ -505,6 +511,18 @@ class CourseEnrollmentService extends MediaService
 
          if (!$course->isEnrollmentOpen() && !isAdmin() && !$allowBeforeLaunch && !$isDepositReservation) {
             throw new \InvalidArgumentException('This course is not available for enrollment yet.');
+         }
+
+         app(CourseEnrollmentDeduplicator::class)->collapsePair((int) $data['user_id'], (int) $courseId);
+
+         $existing = CourseEnrollment::query()
+            ->where('user_id', $data['user_id'])
+            ->where('course_id', $courseId)
+            ->lockForUpdate()
+            ->first();
+
+         if ($existing) {
+            return $existing;
          }
 
          $courseSectionService = new CourseSectionService();
@@ -535,6 +553,7 @@ class CourseEnrollmentService extends MediaService
             'entry_date' => now(),
             'expiry_date' => $expiryDate
          ]);
+         $created = true;
 
          // Reserved deposit seats have no player access yet — skip watch history.
          // Students who still owe the agreement also stay unstarted until they sign,
@@ -558,7 +577,7 @@ class CourseEnrollmentService extends MediaService
          return $enrollment;
       }, 5);
 
-      if ($sendWelcome) {
+      if ($sendWelcome && $created) {
          try {
             app(CourseEnrollmentWelcomeMailService::class)->sendForEnrollment($enrollment->fresh(['user', 'course.instructor.user', 'course.course_category']) ?? $enrollment);
          } catch (\Throwable $exception) {
@@ -571,13 +590,15 @@ class CourseEnrollmentService extends MediaService
          }
       }
 
-      try {
-         app(GoHighLevelEnrollmentWebhook::class)->queueForEnrollment($enrollment);
-      } catch (\Throwable) {
-         Log::warning('Go High Level enrollment webhook failed', [
-            'enrollment_id' => $enrollment->id ?? null,
-            'http_status' => null,
-         ]);
+      if ($created) {
+         try {
+            app(GoHighLevelEnrollmentWebhook::class)->queueForEnrollment($enrollment);
+         } catch (\Throwable) {
+            Log::warning('Go High Level enrollment webhook failed', [
+               'enrollment_id' => $enrollment->id ?? null,
+               'http_status' => null,
+            ]);
+         }
       }
 
       return $enrollment;

@@ -17,6 +17,8 @@ class SubscriptionAccessService
         return CourseEnrollment::query()
             ->where('user_id', $user->id)
             ->where('course_id', $course->id)
+            ->orderByRaw("CASE WHEN access_status = 'active' OR access_status IS NULL OR access_status = '' THEN 0 ELSE 1 END")
+            ->orderBy('id')
             ->with('subscription')
             ->first();
     }
