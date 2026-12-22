@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\UpdateCourseEnrollmentRosterRequest;
 use App\Models\Course\Course;
 use App\Models\Course\CourseEnrollment;
+use App\Services\Course\CourseStudentProgressExport;
 use App\Services\Course\CourseStudentProgressService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,7 +14,10 @@ use Inertia\Inertia;
 
 class CourseStudentProgressController extends Controller
 {
-    public function __construct(private CourseStudentProgressService $progressService) {}
+    public function __construct(
+        private CourseStudentProgressService $progressService,
+        private CourseStudentProgressExport $progressExport,
+    ) {}
 
     public function index(Request $request)
     {
@@ -42,6 +46,17 @@ class CourseStudentProgressController extends Controller
             'certificate_template' => $progress['certificate_template'],
             'certificate_instructor_name' => $progress['certificate_instructor_name'],
         ]);
+    }
+
+    public function export(Request $request, Course $course)
+    {
+        $user = Auth::user();
+        abort_unless($user, 403);
+        $this->progressService->authorizeCourseAccess($course, $user);
+
+        $format = $request->query('format') === 'xlsx' ? 'xlsx' : 'csv';
+
+        return $this->progressExport->download($course, $request->query(), $format);
     }
 
     public function updateRoster(UpdateCourseEnrollmentRosterRequest $request, Course $course, CourseEnrollment $enrollment)

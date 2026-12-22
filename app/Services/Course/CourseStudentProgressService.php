@@ -137,13 +137,69 @@ class CourseStudentProgressService
 
     public function getCourseStudentProgress(Course $course, array $data = []): array
     {
+        $roster = $this->buildFilteredRoster($course, $data);
+        $students = $roster['students'];
+        $perPage = (int) ($data['per_page'] ?? 15);
+        $page = max(1, (int) ($data['page'] ?? Paginator::resolveCurrentPage()));
+        $enrollments = new LengthAwarePaginator(
+            $students->forPage($page, $perPage)->values(),
+            $students->count(),
+            $perPage,
+            $page,
+            [
+                'path' => Paginator::resolveCurrentPath(),
+                'query' => request()->query(),
+            ],
+        );
+
+        return [
+            'course' => $roster['course'],
+            'students' => $enrollments->getCollection()->values()->all(),
+            'enrollments' => $enrollments,
+            'summary' => $roster['summary'],
+            'sort_by' => $roster['sort_by'],
+            'filters' => $roster['filters'],
+            'student_labels' => $roster['student_labels'],
+            'certificate_template' => $roster['certificate_template'],
+            'certificate_instructor_name' => $roster['certificate_instructor_name'],
+        ];
+    }
+
+    /**
+     * Every roster row that matches the page filters, in the same sort order.
+     * Page and page size are ignored so an export can include the full filtered list.
+     *
+     * @param  array<string, mixed>  $data
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function filteredRosterStudents(Course $course, array $data = []): Collection
+    {
+        unset($data['page'], $data['per_page']);
+
+        return $this->buildFilteredRoster($course, $data)['students'];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{
+     *     course: Course,
+     *     students: Collection<int, array<string, mixed>>,
+     *     summary: array<string, int>,
+     *     sort_by: string,
+     *     filters: array{student_label: string, activity_tag: string, recommended: string},
+     *     student_labels: list<array{id: int, name: string, color: string}>,
+     *     certificate_template: mixed,
+     *     certificate_instructor_name: mixed
+     * }
+     */
+    private function buildFilteredRoster(Course $course, array $data = []): array
+    {
         $course->load([
             'assignments',
             'sections.section_lessons',
             'sections.section_quizzes',
         ]);
 
-        $perPage = (int) ($data['per_page'] ?? 15);
         $quizIds = SectionQuiz::where('course_id', $course->id)->pluck('id');
         $assignmentIds = $course->assignments->pluck('id');
         $quizzes = SectionQuiz::where('course_id', $course->id)->orderBy('id')->get();
@@ -254,22 +310,9 @@ class CourseStudentProgressService
         $sortBy = $this->rosterSort((string) ($data['sort_by'] ?? ''));
         $students = $this->sortStudents($students, $sortBy)->values();
 
-        $page = max(1, (int) ($data['page'] ?? Paginator::resolveCurrentPage()));
-        $enrollments = new LengthAwarePaginator(
-            $students->forPage($page, $perPage)->values(),
-            $students->count(),
-            $perPage,
-            $page,
-            [
-                'path' => Paginator::resolveCurrentPath(),
-                'query' => request()->query(),
-            ],
-        );
-
         return [
             'course' => $course,
-            'students' => $enrollments->getCollection()->values()->all(),
-            'enrollments' => $enrollments,
+            'students' => $students,
             'summary' => [
                 'total_enrollments' => $students->count(),
                 'quiz_count' => $quizzes->count(),
