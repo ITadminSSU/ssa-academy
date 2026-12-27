@@ -45,4 +45,8 @@ return [
     'crisp' => [
         'website_id' => env('CRISP_WEBSITE_ID'),
     ],
+
+    'portal_student_progress' => [
+        'secret' => env('PORTAL_STUDENT_PROGRESS_SECRET'),
+    ],
 ];

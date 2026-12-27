@@ -30,6 +30,8 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->where('path', '.*')
                 ->name('storage.public');
 
+            Route::middleware(['api', 'installed'])->prefix('api')->group(base_path('routes/api.php'));
+
             // Web Routes
             Route::middleware(['web', 'installed', 'appConfig'])->group(function () {
                 // Public routes
@@ -134,6 +136,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withSchedule(function (\Illuminate\Console\Scheduling\Schedule $schedule) {
         $schedule->command('courses:publish-scheduled')->everyFiveMinutes();
+        $schedule->command('student-progress:refresh-portal-feed')->everyFiveMinutes();
         $schedule->command('ssu:send-launch-balance-reminders')->hourly();
         $schedule->command('ssu:forfeit-expired-launch-deposits')->hourly();
     })
