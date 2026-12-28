@@ -258,6 +258,20 @@ function portalFeedCourse(string $title, int $categoryId): Course
     return $course;
 }
 
+function portalFeedUsExperiencePlan(Course $course, string $title, int $sortOrder, string $group = 'Skills'): UsExperiencePlan
+{
+    return UsExperiencePlan::query()->create([
+        'course_id' => $course->id,
+        'group_name' => $group,
+        'title' => $title,
+        'sort_order' => $sortOrder,
+        'published' => true,
+        'drawings' => [['file_url' => 'https://example.test/drawing.pdf']],
+        'blank_template_file_url' => 'https://example.test/template.xlsx',
+        'line_items' => [['key' => 'a', 'item' => 'Wall', 'unit' => 'lf', 'expected_qty' => 10]],
+    ]);
+}
+
 it('refuses the portal feed when the secret is missing or wrong', function () {
     $this->getJson('/api/portal/student-progress')
         ->assertUnauthorized()
@@ -360,6 +374,9 @@ it('returns roster fields, a blank note and percent, and one row per course enro
         'completed_items' => 0,
         'total_items' => 1,
         'us_experience_progress_percent' => 91.5,
+        'us_experience_completed_items' => 1,
+        'us_experience_total_items' => 1,
+        'us_experience_current_step' => 'Finished',
         'recommended_for_hiring' => 'Yes',
         'instructor_notes' => 'Ready for a client intro.',
     ])
@@ -367,13 +384,141 @@ it('returns roster fields, a blank note and percent, and one row per course enro
             'enrollment_id',
             'last_active_at',
             'activity',
+            'us_experience_completed_items',
+            'us_experience_total_items',
+            'us_experience_current_step',
         ])
         ->and($amyRow)->not->toHaveKey('email')
         ->and($amyRow)->not->toHaveKey('quiz_count')
         ->and($benRow['instructor_notes'])->toBeNull()
         ->and($benRow['us_experience_progress_percent'])->toBeNull()
+        ->and($benRow['us_experience_completed_items'])->toBe(0)
+        ->and($benRow['us_experience_total_items'])->toBe(1)
+        ->and($benRow['us_experience_current_step'])->toBe('Not started')
+        ->and($benRow['completed_items'])->toBe(0)
+        ->and($benRow['total_items'])->toBe(1)
         ->and($benRow['recommended_for_hiring'])->toBe('Not set')
         ->and($benRow['student_tag'])->toBe('—');
+});
+
+it('reports Build Your US Experience counts and step separately from the course outline', function () {
+    $categoryId = Schema::getConnection()->table('course_categories')->insertGetId([
+        'title' => 'Estimating Course',
+        'slug' => 'estimating-course',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $drywall = portalFeedCourse('Drywall Estimating', $categoryId);
+    $roofing = portalFeedCourse('Roofing Estimating', $categoryId);
+
+    $firstPlan = portalFeedUsExperiencePlan($drywall, 'Skills Building 1', 1);
+    $secondPlan = portalFeedUsExperiencePlan($drywall, 'Skills Building 2', 2);
+
+    $amy = portalFeedUser('Amy Santos', 'amy-us-feed@example.com');
+    $ben = portalFeedUser('Ben Cruz', 'ben-us-feed@example.com');
+    $cara = portalFeedUser('Cara Lim', 'cara-us-feed@example.com');
+    $dana = portalFeedUser('Dana Reyes', 'dana-us-feed@example.com');
+
+    $amyDrywall = CourseEnrollment::query()->create([
+        'user_id' => $amy->id,
+        'course_id' => $drywall->id,
+        'entry_date' => now()->subDay(),
+    ]);
+    $amyRoofing = CourseEnrollment::query()->create([
+        'user_id' => $amy->id,
+        'course_id' => $roofing->id,
+        'entry_date' => now()->subDay(),
+    ]);
+    $benDrywall = CourseEnrollment::query()->create([
+        'user_id' => $ben->id,
+        'course_id' => $drywall->id,
+        'entry_date' => now()->subDays(2),
+    ]);
+    $caraDrywall = CourseEnrollment::query()->create([
+        'user_id' => $cara->id,
+        'course_id' => $drywall->id,
+        'entry_date' => now()->subDays(3),
+    ]);
+    $danaDrywall = CourseEnrollment::query()->create([
+        'user_id' => $dana->id,
+        'course_id' => $drywall->id,
+        'entry_date' => now()->subDays(4),
+    ]);
+
+    UsExperienceAttempt::query()->create([
+        'us_experience_plan_id' => $firstPlan->id,
+        'user_id' => $amy->id,
+        'attempt_number' => 1,
+        'lines_percent' => 91.5,
+        'status' => 'passed',
+        'submitted_at' => now(),
+    ]);
+    UsExperienceAttempt::query()->create([
+        'us_experience_plan_id' => $firstPlan->id,
+        'user_id' => $cara->id,
+        'attempt_number' => 1,
+        'lines_percent' => 40,
+        'status' => 'failed',
+        'submitted_at' => now(),
+    ]);
+    UsExperienceAttempt::query()->create([
+        'us_experience_plan_id' => $firstPlan->id,
+        'user_id' => $dana->id,
+        'attempt_number' => 1,
+        'lines_percent' => 90,
+        'status' => 'passed',
+        'submitted_at' => now(),
+    ]);
+    UsExperienceAttempt::query()->create([
+        'us_experience_plan_id' => $secondPlan->id,
+        'user_id' => $dana->id,
+        'attempt_number' => 1,
+        'lines_percent' => 88,
+        'status' => 'passed',
+        'submitted_at' => now(),
+    ]);
+
+    $response = $this->withToken('test-portal-secret')
+        ->getJson('/api/portal/student-progress')
+        ->assertOk();
+
+    $students = collect($response->json('students'));
+    $amyDrywallRow = $students->first(fn (array $row) => $row['enrollment_id'] === $amyDrywall->id);
+    $amyRoofingRow = $students->first(fn (array $row) => $row['enrollment_id'] === $amyRoofing->id);
+    $benRow = $students->first(fn (array $row) => $row['enrollment_id'] === $benDrywall->id);
+    $caraRow = $students->first(fn (array $row) => $row['enrollment_id'] === $caraDrywall->id);
+    $danaRow = $students->first(fn (array $row) => $row['enrollment_id'] === $danaDrywall->id);
+
+    expect($amyDrywallRow)->toMatchArray([
+        'current_step' => 'Not started',
+        'completed_items' => 0,
+        'total_items' => 1,
+        'us_experience_progress_percent' => 91.5,
+        'us_experience_completed_items' => 1,
+        'us_experience_total_items' => 2,
+        'us_experience_current_step' => 'Skills · Skills Building 2',
+    ])
+        ->and($benRow)->toMatchArray([
+            'us_experience_progress_percent' => null,
+            'us_experience_completed_items' => 0,
+            'us_experience_total_items' => 2,
+            'us_experience_current_step' => 'Not started',
+        ])
+        ->and($caraRow)->toMatchArray([
+            'us_experience_completed_items' => 0,
+            'us_experience_total_items' => 2,
+            'us_experience_current_step' => 'Skills · Skills Building 1',
+        ])
+        ->and($danaRow)->toMatchArray([
+            'us_experience_completed_items' => 2,
+            'us_experience_total_items' => 2,
+            'us_experience_current_step' => 'Finished',
+        ])
+        ->and($amyRoofingRow['us_experience_progress_percent'])->toBeNull()
+        ->and($amyRoofingRow['us_experience_completed_items'])->toBeNull()
+        ->and($amyRoofingRow['us_experience_total_items'])->toBeNull()
+        ->and($amyRoofingRow['us_experience_current_step'])->toBeNull();
 });
 
 it('serves the cached list until the refresh command rebuilds it', function () {
