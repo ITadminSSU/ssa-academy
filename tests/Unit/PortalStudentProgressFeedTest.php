@@ -373,7 +373,7 @@ it('returns roster fields, a blank note and percent, and one row per course enro
         'course_progress_percent' => 0,
         'completed_items' => 0,
         'total_items' => 1,
-        'us_experience_progress_percent' => 91.5,
+        'us_experience_progress_percent' => 100,
         'us_experience_completed_items' => 1,
         'us_experience_total_items' => 1,
         'us_experience_current_step' => 'Finished',
@@ -391,7 +391,7 @@ it('returns roster fields, a blank note and percent, and one row per course enro
         ->and($amyRow)->not->toHaveKey('email')
         ->and($amyRow)->not->toHaveKey('quiz_count')
         ->and($benRow['instructor_notes'])->toBeNull()
-        ->and($benRow['us_experience_progress_percent'])->toBeNull()
+        ->and($benRow['us_experience_progress_percent'])->toBe(0)
         ->and($benRow['us_experience_completed_items'])->toBe(0)
         ->and($benRow['us_experience_total_items'])->toBe(1)
         ->and($benRow['us_experience_current_step'])->toBe('Not started')
@@ -494,23 +494,25 @@ it('reports Build Your US Experience counts and step separately from the course 
         'current_step' => 'Not started',
         'completed_items' => 0,
         'total_items' => 1,
-        'us_experience_progress_percent' => 91.5,
+        'us_experience_progress_percent' => 50,
         'us_experience_completed_items' => 1,
         'us_experience_total_items' => 2,
         'us_experience_current_step' => 'Skills · Skills Building 2',
     ])
         ->and($benRow)->toMatchArray([
-            'us_experience_progress_percent' => null,
+            'us_experience_progress_percent' => 0,
             'us_experience_completed_items' => 0,
             'us_experience_total_items' => 2,
             'us_experience_current_step' => 'Not started',
         ])
         ->and($caraRow)->toMatchArray([
+            'us_experience_progress_percent' => 0,
             'us_experience_completed_items' => 0,
             'us_experience_total_items' => 2,
             'us_experience_current_step' => 'Skills · Skills Building 1',
         ])
         ->and($danaRow)->toMatchArray([
+            'us_experience_progress_percent' => 100,
             'us_experience_completed_items' => 2,
             'us_experience_total_items' => 2,
             'us_experience_current_step' => 'Finished',
@@ -519,6 +521,77 @@ it('reports Build Your US Experience counts and step separately from the course 
         ->and($amyRoofingRow['us_experience_completed_items'])->toBeNull()
         ->and($amyRoofingRow['us_experience_total_items'])->toBeNull()
         ->and($amyRoofingRow['us_experience_current_step'])->toBeNull();
+});
+
+it('reports project progress as passed projects over the course total', function () {
+    $categoryId = Schema::getConnection()->table('course_categories')->insertGetId([
+        'title' => 'Estimating Course',
+        'slug' => 'estimating-course',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $course = portalFeedCourse('Drywall Estimating', $categoryId);
+    $plans = [];
+
+    for ($number = 1; $number <= 57; $number++) {
+        $group = $number === 13 ? '5 Basic Projects' : 'Skills';
+        $title = $number === 13 ? 'BL003' : 'Project '.$number;
+        $plans[$number] = portalFeedUsExperiencePlan($course, $title, $number, $group);
+    }
+
+    $started = portalFeedUser('Amy Santos', 'amy-twelve@example.com');
+    $waiting = portalFeedUser('Ben Cruz', 'ben-twelve@example.com');
+
+    $startedEnrollment = CourseEnrollment::query()->create([
+        'user_id' => $started->id,
+        'course_id' => $course->id,
+        'entry_date' => now()->subDay(),
+    ]);
+    $waitingEnrollment = CourseEnrollment::query()->create([
+        'user_id' => $waiting->id,
+        'course_id' => $course->id,
+        'entry_date' => now()->subDays(2),
+    ]);
+
+    for ($number = 1; $number <= 12; $number++) {
+        UsExperienceAttempt::query()->create([
+            'us_experience_plan_id' => $plans[$number]->id,
+            'user_id' => $started->id,
+            'attempt_number' => 1,
+            'lines_percent' => 70.6,
+            'status' => 'passed',
+            'submitted_at' => now(),
+        ]);
+    }
+
+    $students = collect(
+        $this->withToken('test-portal-secret')
+            ->getJson('/api/portal/student-progress')
+            ->assertOk()
+            ->json('students')
+    );
+
+    $startedRow = $students->first(fn (array $row) => $row['enrollment_id'] === $startedEnrollment->id);
+    $waitingRow = $students->first(fn (array $row) => $row['enrollment_id'] === $waitingEnrollment->id);
+
+    expect($startedRow)->toMatchArray([
+        'current_step' => 'Not started',
+        'course_progress_percent' => 0,
+        'completed_items' => 0,
+        'total_items' => 1,
+        'us_experience_completed_items' => 12,
+        'us_experience_total_items' => 57,
+        'us_experience_progress_percent' => 21.1,
+        'us_experience_current_step' => '5 Basic Projects · BL003',
+    ])
+        ->and($waitingRow)->toMatchArray([
+            'us_experience_completed_items' => 0,
+            'us_experience_total_items' => 57,
+            'us_experience_progress_percent' => 0,
+            'us_experience_current_step' => 'Not started',
+        ])
+        ->and($startedRow['us_experience_progress_percent'])->not->toBe(70.6);
 });
 
 it('serves the cached list until the refresh command rebuilds it', function () {

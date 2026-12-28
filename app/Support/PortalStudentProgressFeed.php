@@ -175,30 +175,21 @@ class PortalStudentProgressFeed
     }
 
     /**
+     * Share of Build Your US Experience projects the student has passed.
+     * A high score on one project does not set this percent.
+     *
      * @param  array<string, mixed>  $row
      */
     private function usExperiencePercent(array $row): ?float
     {
-        $furthest = $row['us_experience_progress'] ?? null;
-        $planId = is_array($furthest) ? ($furthest['plan_id'] ?? null) : null;
+        $total = $this->usExperienceTotalItems($row);
+        $completed = $this->usExperienceCompletedItems($row);
 
-        if ($planId === null) {
+        if ($total === null || $completed === null || $total < 1) {
             return null;
         }
 
-        foreach ($row['us_experience'] ?? [] as $plan) {
-            if (! is_array($plan) || (int) ($plan['plan_id'] ?? 0) !== (int) $planId) {
-                continue;
-            }
-
-            if (($plan['best_percent'] ?? null) === null) {
-                return null;
-            }
-
-            return round((float) $plan['best_percent'], 1);
-        }
-
-        return null;
+        return round(($completed / $total) * 100, 1);
     }
 
     /**
