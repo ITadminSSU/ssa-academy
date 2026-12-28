@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\CourseStatusType;
 use App\Models\Course\Course;
 use App\Services\Course\CourseStudentProgressService;
 use Illuminate\Support\Carbon;
@@ -60,6 +61,7 @@ class PortalStudentProgressFeed
         $students = [];
 
         $courses = Course::query()
+            ->where('status', CourseStatusType::APPROVED->value)
             ->whereHas('enrollments')
             ->orderBy('title')
             ->orderBy('id')
