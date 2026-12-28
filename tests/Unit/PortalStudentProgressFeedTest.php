@@ -72,6 +72,7 @@ beforeEach(function () {
         $table->string('slug')->nullable();
         $table->unsignedBigInteger('instructor_id')->nullable();
         $table->unsignedBigInteger('course_category_id')->nullable();
+        $table->string('status')->nullable();
         $table->timestamps();
     });
 
@@ -232,13 +233,14 @@ function portalFeedUser(string $name, string $email): User
     ]);
 }
 
-function portalFeedCourse(string $title, int $categoryId): Course
+function portalFeedCourse(string $title, int $categoryId, string $status = 'approved'): Course
 {
     $course = Course::query()->create([
         'title' => $title,
         'slug' => str($title)->slug(),
         'instructor_id' => 11,
         'course_category_id' => $categoryId,
+        'status' => $status,
     ]);
 
     $section = CourseSection::query()->create([
@@ -592,6 +594,84 @@ it('reports project progress as passed projects over the course total', function
             'us_experience_current_step' => 'Not started',
         ])
         ->and($startedRow['us_experience_progress_percent'])->not->toBe(70.6);
+});
+
+it('includes only enrollments on approved courses, regardless of the course title', function () {
+    $categoryId = Schema::getConnection()->table('course_categories')->insertGetId([
+        'title' => 'Estimating Course',
+        'slug' => 'estimating-course',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $published = portalFeedCourse('Drywall Estimating Test', $categoryId, 'approved');
+    $plainPublished = portalFeedCourse('Roofing Estimating', $categoryId, 'approved');
+    $excluded = [
+        portalFeedCourse('Draft Estimating', $categoryId, 'draft'),
+        portalFeedCourse('Pending Estimating', $categoryId, 'pending'),
+        portalFeedCourse('Rejected Estimating', $categoryId, 'rejected'),
+        portalFeedCourse('Upcoming Estimating', $categoryId, 'upcoming'),
+        portalFeedCourse('Coming Soon Estimating', $categoryId, 'coming_soon'),
+        portalFeedCourse('Test Course', $categoryId, 'draft'),
+    ];
+
+    $student = portalFeedUser('Amy Santos', 'amy-status@example.com');
+    $publishedEnrollment = CourseEnrollment::query()->create([
+        'user_id' => $student->id,
+        'course_id' => $published->id,
+        'entry_date' => now(),
+    ]);
+    $plainEnrollment = CourseEnrollment::query()->create([
+        'user_id' => $student->id,
+        'course_id' => $plainPublished->id,
+        'entry_date' => now(),
+    ]);
+
+    foreach ($excluded as $course) {
+        CourseEnrollment::query()->create([
+            'user_id' => $student->id,
+            'course_id' => $course->id,
+            'entry_date' => now(),
+        ]);
+    }
+
+    $response = $this->withToken('test-portal-secret')
+        ->getJson('/api/portal/student-progress')
+        ->assertOk();
+
+    $students = collect($response->json('students'));
+    $publishedRow = $students->first(fn (array $row) => $row['enrollment_id'] === $publishedEnrollment->id);
+
+    expect($students)->toHaveCount(2)
+        ->and($students->pluck('course_id')->all())->toEqualCanonicalizing([$published->id, $plainPublished->id])
+        ->and($students->pluck('enrollment_id')->all())->toEqualCanonicalizing([$publishedEnrollment->id, $plainEnrollment->id])
+        ->and($publishedRow)->toHaveKeys([
+            'enrollment_id',
+            'student_id',
+            'course_id',
+            'student_name',
+            'student_tag',
+            'course_title',
+            'current_step',
+            'course_progress_percent',
+            'completed_items',
+            'total_items',
+            'us_experience_progress_percent',
+            'us_experience_completed_items',
+            'us_experience_total_items',
+            'us_experience_current_step',
+            'last_active_at',
+            'activity',
+            'recommended_for_hiring',
+            'instructor_notes',
+        ])
+        ->and($publishedRow['course_title'])->toBe('Drywall Estimating Test')
+        ->and($response->getContent())->not->toContain('Draft Estimating')
+        ->and($response->getContent())->not->toContain('Pending Estimating')
+        ->and($response->getContent())->not->toContain('Rejected Estimating')
+        ->and($response->getContent())->not->toContain('Upcoming Estimating')
+        ->and($response->getContent())->not->toContain('Coming Soon Estimating')
+        ->and($response->getContent())->not->toContain('Test Course');
 });
 
 it('serves the cached list until the refresh command rebuilds it', function () {
