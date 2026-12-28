@@ -108,6 +108,9 @@ class PortalStudentProgressFeed
             'completed_items' => (int) ($completion['completed_items'] ?? 0),
             'total_items' => (int) ($completion['total_items'] ?? 0),
             'us_experience_progress_percent' => $this->usExperiencePercent($row),
+            'us_experience_completed_items' => $this->usExperienceCompletedItems($row),
+            'us_experience_total_items' => $this->usExperienceTotalItems($row),
+            'us_experience_current_step' => $this->usExperienceCurrentStep($row),
             'last_active_at' => $this->lastActive($lastActive),
             'activity' => $this->activityLabel((string) ($row['activity_tag'] ?? 'inactive_month')),
             'recommended_for_hiring' => $recommended === true ? 'Yes' : ($recommended === false ? 'No' : 'Not set'),
@@ -196,6 +199,146 @@ class PortalStudentProgressFeed
         }
 
         return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return list<array<string, mixed>>|null
+     */
+    private function usExperiencePlans(array $row): ?array
+    {
+        if (! array_key_exists('us_experience', $row) || ! is_array($row['us_experience'])) {
+            return null;
+        }
+
+        $plans = [];
+        foreach ($row['us_experience'] as $plan) {
+            if (is_array($plan)) {
+                $plans[] = $plan;
+            }
+        }
+
+        return $plans === [] ? null : $plans;
+    }
+
+    /**
+     * @param  array<string, mixed>  $plan
+     */
+    private function usExperiencePlanPassed(array $plan): bool
+    {
+        return ($plan['is_passed'] ?? false) === true
+            || ($plan['status'] ?? null) === 'passed';
+    }
+
+    /**
+     * @param  array<string, mixed>  $plan
+     */
+    private function usExperiencePlanStarted(array $plan): bool
+    {
+        if ($this->usExperiencePlanPassed($plan)) {
+            return true;
+        }
+
+        $status = $plan['status'] ?? 'not_started';
+
+        return $status !== 'not_started' && $status !== null && $status !== '';
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function usExperienceCompletedItems(array $row): ?int
+    {
+        $plans = $this->usExperiencePlans($row);
+        if ($plans === null) {
+            return null;
+        }
+
+        $completed = 0;
+        foreach ($plans as $plan) {
+            if ($this->usExperiencePlanPassed($plan)) {
+                $completed++;
+            }
+        }
+
+        return $completed;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function usExperienceTotalItems(array $row): ?int
+    {
+        $plans = $this->usExperiencePlans($row);
+
+        return $plans === null ? null : count($plans);
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function usExperienceCurrentStep(array $row): ?string
+    {
+        $plans = $this->usExperiencePlans($row);
+        if ($plans === null) {
+            return null;
+        }
+
+        $completed = $this->usExperienceCompletedItems($row);
+        if ($completed === count($plans)) {
+            return 'Finished';
+        }
+
+        $started = false;
+        $current = null;
+        $next = null;
+
+        foreach ($plans as $plan) {
+            if ($this->usExperiencePlanStarted($plan)) {
+                $started = true;
+            }
+
+            if ($this->usExperiencePlanPassed($plan)) {
+                continue;
+            }
+
+            if ($current === null && $this->usExperiencePlanStarted($plan)) {
+                $current = $plan;
+            }
+
+            if ($next === null) {
+                $next = $plan;
+            }
+        }
+
+        if (! $started) {
+            return 'Not started';
+        }
+
+        return $this->usExperienceStepName($current ?? $next);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $plan
+     */
+    private function usExperienceStepName(?array $plan): ?string
+    {
+        if ($plan === null) {
+            return null;
+        }
+
+        $title = trim((string) ($plan['title'] ?? ''));
+        $group = trim((string) ($plan['group_name'] ?? ''));
+
+        if ($title === '' && $group === '') {
+            return null;
+        }
+
+        if ($title === '') {
+            return $group;
+        }
+
+        return $group !== '' ? $group.' · '.$title : $title;
     }
 
     private function lastActive(mixed $value): ?string
